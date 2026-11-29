@@ -234,34 +234,40 @@ export function PumpsPanel({ pumps, loading, error, onRetry }: { pumps: LivePump
       ) : list.length === 0 ? (
         <Empty>No pumps or chargers at this station yet.</Empty>
       ) : (
-        <table className="w-full border-collapse">
+        // One line per point, as the design draws it. Names keep one width so the
+        // tags line up; statuses line up on their right edge only, which leaves room
+        // for a dual pump's two tags. Explicit roles keep it a table for assistive
+        // tech once the rows are flex. In a narrower panel the status and figure wrap.
+        <table role="table" className="block w-full">
           <caption className="sr-only">Pumps and chargers now, with what each has dispensed today</caption>
-          <thead className="sr-only">
-            <tr>
-              <th scope="col">Pump or charger</th>
-              <th scope="col">Product</th>
-              <th scope="col">Status</th>
-              <th scope="col">Today</th>
+          <thead role="rowgroup" className="sr-only">
+            <tr role="row">
+              <th role="columnheader" scope="col">Pump or charger</th>
+              <th role="columnheader" scope="col">Product</th>
+              <th role="columnheader" scope="col">Status</th>
+              <th role="columnheader" scope="col">Today</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="flex flex-col">
             {list.map((p, i) => {
               const s = LIVE[p.status];
               const pad = i === 0 ? 'pb-1.75' : i === list.length - 1 ? 'pt-1.75' : 'py-1.75';
               return (
-                <tr key={p.id}>
-                  <th scope="row" className={cx(pad, 'pr-2.5 text-left text-14 font-semibold whitespace-nowrap text-text')}>
+                <tr key={p.id} role="row" className={cx(pad, 'flex flex-wrap items-center gap-x-1.5 gap-y-1')}>
+                  <th role="rowheader" scope="row" className="min-w-16.5 p-0 text-left text-14 font-semibold whitespace-nowrap text-text">
                     {pointLabel(p.pump_number, p.product_type)}
                   </th>
-                  <td className={cx(pad, 'pr-2.5')}>
-                    <ProductTags types={pumpProducts(p)} />
+                  <td role="cell" className="p-0">
+                    <ProductTags types={pumpProducts(p)} size="sm" />
                   </td>
-                  <td className={cx(pad, 'w-full pr-2.5 text-right')}>
+                  <td role="cell" className="ml-auto p-0">
                     <StatusChip tone={s.tone} icon={s.icon}>
                       {s.label}
                     </StatusChip>
                   </td>
-                  <td className={cx(pad, 'text-right font-mono text-13 whitespace-nowrap text-text-secondary')}>{formatMeter(p.today.quantity, p.unit)}</td>
+                  <td role="cell" className="min-w-15 p-0 text-right font-mono text-13 whitespace-nowrap text-text-secondary">
+                    {formatMeter(p.today.quantity, p.unit)}
+                  </td>
                 </tr>
               );
             })}

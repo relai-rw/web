@@ -121,6 +121,20 @@ describe('panels', () => {
     expect(within(single).getByText('DSL')).toBeTruthy();
   });
 
+  it('keeps each point on one line: name, tags, then status and figure on the right', () => {
+    const pumps: LivePump[] = [
+      { id: 'p1', pump_number: 1, product_type: 'GASOLINE', product_types: ['GASOLINE', 'DIESEL'], unit: 'L', kind: 'pump', status: 'offline', today: { quantity: 382.6, revenue: 0, sales: 0 } },
+      { id: 'c5', pump_number: 5, product_type: 'EV_DC_ULTRA', unit: 'KWH', kind: 'charger', status: 'available', today: { quantity: 64, revenue: 0, sales: 0 } },
+    ];
+    render(<PumpsPanel pumps={pumps} loading={false} error={null} onRetry={vi.fn()} />);
+    const [dual, ultra] = screen.getAllByRole('row').slice(1);
+    // Rows are flex lines, so a dual pump's two tags do not widen a shared column past the card.
+    expect(dual.className).toContain('flex');
+    expect(within(dual).getAllByRole('cell')).toHaveLength(3);
+    expect(within(ultra).getByText('EV ULTRA')).toBeTruthy();
+    expect(ultra.textContent).toContain('64.0 kWh');
+  });
+
   it('names what a dual pump under review sells', () => {
     const s = summary();
     s.items[0] = { ...s.items[0], productType: 'GASOLINE', productTypes: ['GASOLINE', 'DIESEL'] };
