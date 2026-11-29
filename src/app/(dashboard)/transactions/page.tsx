@@ -15,7 +15,7 @@ import { kigaliWindow, ymd } from '@/lib/kigali';
 import { cx } from '@/lib/cx';
 import { isPaymentFilter } from '@/lib/links';
 import { rwfExact, saleTax, taxLabel } from '@/lib/tax';
-import { PRODUCT_TYPES, formatMeter, pointLabel, productCode, productColor, productName } from '@/lib/product-types';
+import { formatMeter, pointLabel, productChoices, productCode, productColor, productName } from '@/lib/product-types';
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
 
@@ -376,7 +376,7 @@ function TransactionsView() {
           value={product}
           onChange={setProduct}
           className="w-full sm:w-37.5"
-          options={PRODUCT_TYPES.map((p) => ({ value: p, label: productName(p) }))}
+          options={productChoices(product).map((p) => ({ value: p, label: productName(p) }))}
         />
         <Select
           aria-label="Payment"
