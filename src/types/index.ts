@@ -48,7 +48,10 @@ export interface Pump {
   id: string;
   stationId: string;
   pumpNumber: number;
+  /** The first of productTypes. */
   productType: ProductType;
+  /** What it sells, through one meter: ["GASOLINE", "DIESEL"] for a dual pump. Absent on older responses. */
+  productTypes?: ProductType[];
   /** Legacy alias for productType. */
   fuelType: ProductType;
   /** EV charge points only. */

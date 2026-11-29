@@ -89,6 +89,15 @@ describe('PumpTable', () => {
     expect(total.textContent).toContain('−3.6 L');
   });
 
+  it('tags a dual pump with both fuels on its one line', () => {
+    render(<PumpTable report={report([line({ productTypes: ['GASOLINE', 'DIESEL'] }), pump2])} selected={null} onSelect={vi.fn()} />);
+    const [, dual, single] = screen.getAllByRole('row');
+    expect(within(dual).getByText('GAS')).toBeTruthy();
+    expect(within(dual).getByText('DSL')).toBeTruthy();
+    expect(within(single).queryByText('GAS')).toBeNull();
+    expect(within(single).getByText('DSL')).toBeTruthy();
+  });
+
   it('lets a pump be chosen for the detail below', async () => {
     const onSelect = vi.fn();
     render(<PumpTable report={report([pump2, line({})])} selected="p2" onSelect={onSelect} />);

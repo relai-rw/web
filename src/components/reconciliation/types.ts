@@ -15,6 +15,8 @@ export interface PumpLine {
   pumpId: string;
   pumpNumber: number;
   productType: string;
+  /** What the pump sells, one meter for all of it; absent on reports from before dual pumps. */
+  productTypes?: string[];
   unit: 'L' | 'KWH';
   quantity: number;
   expectedRevenue: number;
