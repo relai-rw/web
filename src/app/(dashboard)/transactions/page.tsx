@@ -1,23 +1,23 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { DatePicker, Drawer, Input, Segmented, Select } from 'antd';
+import { DatePicker, Dropdown, Input, Segmented, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { ChevronLeft, ChevronRight, Eye, Flag, FlagOff, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, Flag, FlagOff, Search, X } from 'lucide-react';
 import api from '@/lib/api';
 import ExportButton from '@/components/ExportButton';
-import { Banner, Button, PageHeader, RowMenu, StatusChip, Tag, type StatusTone } from '@/components/ui';
+import { Banner, Button, PageHeader, RowMenu, StatusChip, Tag } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overview/panels';
 import { kigaliWindow, ymd } from '@/lib/kigali';
 import { cx } from '@/lib/cx';
 import { isPaymentFilter } from '@/lib/links';
-import { rwfExact, saleTax, taxLabel } from '@/lib/tax';
+import { saleTax, taxLabel } from '@/lib/tax';
 import { formatMeter, pointLabel, productChoices, productCode, productColor, productName } from '@/lib/product-types';
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
+import { PAY, STATUS, SaleDrawer, dateTime, payLabel, type Sale } from '@/components/transactions/SaleDrawer';
 
 type Preset = 'today' | '7d' | '30d' | '90d';
 const PRESETS: Array<{ value: Preset; label: string; days: number }> = [
@@ -40,55 +40,6 @@ const PAGE = 12;
 /** Columns of figures, set right-aligned so the digits line up. */
 const NUMERIC = new Set(['Quantity', 'Price', 'Amount']);
 
-const PAY: Record<string, string> = { CASH: 'Cash', MOMO: 'MoMo', CARD: 'Card', ACCOUNT: 'Prepaid balance', VOUCHER: 'Voucher' };
-const PAY_DOT: Record<string, string> = { CASH: 'bg-pay-cash', MOMO: 'bg-pay-momo', CARD: 'bg-pay-card', ACCOUNT: 'bg-pay-account', VOUCHER: 'bg-pay-voucher' };
-
-/** "MoMo", or "Balance + MoMo" for a sale paid two ways. */
-function payLabel(s: Pick<Sale, 'payment_method' | 'other_amount' | 'other_method'>): string {
-  const main = s.payment_method === 'ACCOUNT' ? 'Balance' : (PAY[s.payment_method] ?? s.payment_method);
-  return s.other_amount && s.other_method ? `${main} + ${PAY[s.other_method] ?? s.other_method}` : main;
-}
-const STATUS: Record<'pending' | 'locked' | 'voided', { label: string; tone: StatusTone; title: string }> = {
-  pending: { label: 'Pending', tone: 'warning', title: 'Saved under 2 minutes ago: the attendant can still undo it' },
-  locked: { label: 'Synced', tone: 'success', title: 'Saved and locked' },
-  voided: { label: 'Voided', tone: 'neutral', title: 'Undone by the attendant; kept for the record' },
-};
-
-interface Sale {
-  id: string;
-  timestamp: string;
-  quantity: number;
-  unit: string;
-  unit_price: number;
-  product_type: string;
-  total_amount: number;
-  payment_method: string;
-  vehicle_plate: string | null;
-  customer_phone: string | null;
-  sale_status: 'pending' | 'locked' | 'voided';
-  is_flagged: boolean | null;
-  flag_reason: string | null;
-  is_offline: boolean | null;
-  synced_at: string | null;
-  created_at: string;
-  voided_at: string | null;
-  void_reason: string | null;
-  users?: { id: string; name: string | null } | null;
-  pumps?: { pump_number: number; product_type?: string } | null;
-  /** Set on sales with a membership card or a voucher. */
-  list_unit_price?: number | null;
-  discount_amount?: number | null;
-  prepaid_amount?: number | null;
-  other_amount?: number | null;
-  other_method?: string | null;
-  customers?: { id: string; name: string } | null;
-  customer_cards?: { id: string; number: number; vehicle_plate: string | null } | null;
-  vouchers?: { id: string; code: string } | null;
-  /** EBM tax type, rate and VAT recorded with the sale (prices include VAT). */
-  tax_type?: string | null;
-  tax_rate?: number | string | null;
-  vat_amount?: number | string | null;
-}
 interface Summary {
   sales: number;
   revenue: number;
@@ -104,15 +55,6 @@ const readInt = (v: string | null, lo: number, hi: number) => {
   return Number.isInteger(n) && n >= lo && n <= hi ? n : undefined;
 };
 const one = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const dateTime = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Africa/Kigali',
-  }).format(new Date(iso));
 
 /** The window as API timestamps, on Kigali days. */
 function windowOf(range: Range): { from: string; to?: string } {
@@ -316,7 +258,8 @@ function TransactionsView() {
 
   const head =
     'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-5 last:pr-5';
-  const cell = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
+  // 46px rows, as designed: 11px above and below a status chip.
+  const cell = 'border-t border-border px-3 py-2.75 first:pl-5 last:pr-5';
 
   return (
     <>
@@ -359,6 +302,7 @@ function TransactionsView() {
         }
       />
 
+      {/* One line at 1440, as designed: the search gives up width so the status filter fits beside the four. */}
       <div role="search" aria-label="Filter transactions" className="flex flex-wrap items-center gap-3">
         <Input
           aria-label="Search by plate or phone"
@@ -367,7 +311,7 @@ function TransactionsView() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           allowClear
-          className="w-full sm:w-70"
+          className="w-full sm:w-auto sm:max-w-70 sm:min-w-55 sm:flex-1"
         />
         <Select
           aria-label="Product"
@@ -375,7 +319,7 @@ function TransactionsView() {
           allowClear
           value={product}
           onChange={setProduct}
-          className="w-full sm:w-37.5"
+          className="w-full sm:w-34"
           options={productChoices(product).map((p) => ({ value: p, label: productName(p) }))}
         />
         <Select
@@ -384,7 +328,7 @@ function TransactionsView() {
           allowClear
           value={payment}
           onChange={setPayment}
-          className="w-full sm:w-37.5"
+          className="w-full sm:w-34"
           options={Object.entries(PAY).map(([value, label]) => ({ value, label }))}
         />
         <Select
@@ -393,7 +337,7 @@ function TransactionsView() {
           allowClear
           value={attendant}
           onChange={setAttendant}
-          className="w-full sm:w-37.5"
+          className="w-full sm:w-34"
           showSearch
           optionFilterProp="label"
           options={attendants.map((a) => ({ value: a.id, label: a.name }))}
@@ -404,7 +348,7 @@ function TransactionsView() {
           allowClear
           value={pump}
           onChange={setPump}
-          className="w-full sm:w-37.5"
+          className="w-full sm:w-34"
           options={[...pumps]
             .sort((a, b) => a.pump_number - b.pump_number)
             .map((p) => ({ value: p.id, label: pointLabel(p.pump_number, p.product_type) }))}
@@ -413,7 +357,7 @@ function TransactionsView() {
           aria-label="Status"
           value={status}
           onChange={setStatus}
-          className="w-full sm:w-37.5"
+          className="w-full sm:w-32.5"
           options={[
             { value: 'all', label: 'All statuses' },
             { value: 'pending', label: 'Pending' },
@@ -433,7 +377,7 @@ function TransactionsView() {
             }}
           />
         ) : null}
-        <Button kind="ghost" icon={X} onClick={clear} disabled={!filtered} className="sm:ml-auto">
+        <Button kind="ghost" icon={X} onClick={clear} disabled={!filtered} className="shrink-0 sm:ml-auto">
           Clear filters
         </Button>
       </div>
@@ -460,7 +404,7 @@ function TransactionsView() {
             ['Revenue', summary ? rwf(summary.revenue) : '–'],
             ['Fuel', summary ? `${one(summary.liters)} L` : '–'],
             ['Energy', summary ? `${one(summary.kwh)} kWh` : '–'],
-            ['Pending', summary ? num(summary.pending) : '–', STATUS.pending.title],
+            ['Pending sync', summary ? num(summary.pending) : '–', STATUS.pending.title],
             ['Voided', summary ? num(summary.voided) : '–'],
           ] as Array<[string, string, string?]>
         ).map(([label, value, title]) => (
@@ -476,20 +420,33 @@ function TransactionsView() {
         className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
       >
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col items-start gap-0.5">
             <h2 id="tx-title" className="m-0 text-15 font-semibold text-text">
               {num(total)} {total === 1 ? 'transaction' : 'transactions'}
             </h2>
-            <p className="m-0 text-12 text-text-muted">{SORTS[sort].label}</p>
+            {/* The design's subtitle, "Newest first", doubles as the sort. */}
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: (Object.keys(SORTS) as Sort[]).map((k) => ({ key: k, label: SORTS[k].label })),
+                selectable: true,
+                selectedKeys: [sort],
+                onClick: ({ key }) => setSort(key as Sort),
+              }}
+            >
+              <button
+                type="button"
+                aria-label={`Sort: ${SORTS[sort].label}`}
+                className={cx(
+                  'inline-flex cursor-pointer items-center gap-1 rounded-badge border-0 bg-transparent p-0 text-12 text-text-muted hover:text-text',
+                  focusRing,
+                )}
+              >
+                {SORTS[sort].label}
+                <ChevronDown size={12} aria-hidden />
+              </button>
+            </Dropdown>
           </div>
-          <Select
-            aria-label="Sort"
-            value={sort}
-            onChange={setSort}
-            size="small"
-            variant="borderless"
-            options={Object.entries(SORTS).map(([value, s]) => ({ value, label: s.label }))}
-          />
         </header>
         {error && !sales ? (
           <div className="p-5">
@@ -589,7 +546,8 @@ function TransactionsView() {
                       <td className={cell} title={st.title}>
                         <StatusChip tone={st.tone}>{st.label}</StatusChip>
                       </td>
-                      <td className={cx(cell, 'w-12 text-right')}>
+                      {/* The 32px menu button sits inside the row's height rather than adding to it. */}
+                      <td className="w-12 border-t border-border px-3 text-right first:pl-5 last:pr-5">
                         <RowMenu
                           label={`Actions for the sale at ${dateTime(s.timestamp)}`}
                           items={[
@@ -641,6 +599,7 @@ function TransactionsView() {
 
       <SaleDrawer
         sale={open}
+        stationName={currentStation?.name}
         canFlag={canFlag}
         focusFlag={flagging}
         onClose={() => {
@@ -653,195 +612,5 @@ function TransactionsView() {
         }}
       />
     </>
-  );
-}
-
-/** Everything about one sale, and flagging it for a closer look. Not designed; built from the components. */
-function SaleDrawer({
-  sale,
-  canFlag,
-  focusFlag = false,
-  onClose,
-  onChanged,
-}: {
-  sale: Sale | null;
-  /** Company admins and managers flag; the platform admin only sees the flag. */
-  canFlag: boolean;
-  /** Opened from the row menu's "Flag for review": the cursor starts in the reason. */
-  focusFlag?: boolean;
-  onClose: () => void;
-  onChanged: (s: Sale) => void;
-}) {
-  const [reason, setReason] = useState('');
-  const [problem, setProblem] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [lastId, setLastId] = useState<string | null>(null);
-  if ((sale?.id ?? null) !== lastId) {
-    setLastId(sale?.id ?? null);
-    setReason(sale?.flag_reason ?? '');
-    setProblem('');
-  }
-  if (!sale) return <Drawer open={false} onClose={onClose} />;
-
-  const flag = async (e: FormEvent) => {
-    e.preventDefault();
-    if (reason.trim().length < 5) {
-      setProblem('Give a reason of at least 5 characters, so the next person knows what to check.');
-      return;
-    }
-    setSaving(true);
-    try {
-      await api.patch(`/transactions/${sale.id}/flag`, { reason: reason.trim() });
-      onChanged({ ...sale, is_flagged: true, flag_reason: reason.trim() });
-    } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'The flag could not be saved.');
-    } finally {
-      setSaving(false);
-    }
-  };
-  const unflag = async () => {
-    setSaving(true);
-    try {
-      await api.delete(`/transactions/${sale.id}/flag`);
-      onChanged({ ...sale, is_flagged: false, flag_reason: null });
-    } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'The flag could not be removed.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const st = STATUS[sale.sale_status];
-  const per = sale.unit === 'KWH' ? 'kWh' : 'litre';
-  const discount = Number(sale.discount_amount ?? 0);
-  const tax = saleTax(sale);
-  const split: Array<[string, number]> =
-    sale.payment_method === 'ACCOUNT' || sale.payment_method === 'VOUCHER'
-      ? [
-          [sale.payment_method, Number(sale.prepaid_amount ?? 0)],
-          ...(Number(sale.other_amount) > 0 && sale.other_method ? ([[sale.other_method, Number(sale.other_amount)]] as Array<[string, number]>) : []),
-        ]
-      : [];
-  const rows: Array<[string, React.ReactNode]> = [
-    ['Time', dateTime(sale.timestamp)],
-    ['Pump', sale.pumps ? pointLabel(sale.pumps.pump_number, sale.product_type) : '—'],
-    ['Product', productName(sale.product_type)],
-    ['Quantity', formatMeter(sale.quantity, sale.unit)],
-    ...(discount > 0
-      ? ([
-          ['List price', `${rwf(Number(sale.list_unit_price ?? sale.unit_price))} per ${per}`],
-          [sale.vouchers ? 'Promo discount' : 'Card discount', <span key="d" className="text-success">−{rwf(discount)}</span>],
-        ] as Array<[string, React.ReactNode]>)
-      : ([['Price', `${rwf(sale.unit_price)} per ${per}`]] as Array<[string, React.ReactNode]>)),
-    ['Amount', rwf(sale.total_amount)],
-    [`VAT · ${taxLabel(tax.type, tax.rate)}`, <span key="vat" className="font-mono">{rwfExact(tax.vat)}</span>],
-    ['Excl. VAT', <span key="ex" className="font-mono">{rwfExact(tax.exclVat)}</span>],
-    ['Payment', payLabel(sale)],
-    ...(sale.customers
-      ? ([
-          [
-            'Customer',
-            <Link key="c" href={`/customers/${sale.customers.id}`} className="text-link no-underline hover:underline">
-              {sale.customers.name}
-            </Link>,
-          ],
-        ] as Array<[string, React.ReactNode]>)
-      : []),
-    ...(sale.customer_cards
-      ? ([['Card', <span key="k" className="font-mono">{`··· ${String(sale.customer_cards.number).padStart(4, '0')}${sale.customer_cards.vehicle_plate ? ` · ${sale.customer_cards.vehicle_plate}` : ''}`}</span>]] as Array<[string, React.ReactNode]>)
-      : []),
-    ...(sale.vouchers ? ([['Voucher', <span key="v" className="font-mono">{sale.vouchers.code}</span>]] as Array<[string, React.ReactNode]>) : []),
-    ['Attendant', sale.users?.name ?? '—'],
-    ['Plate', sale.vehicle_plate ?? '—'],
-    ['Customer phone', sale.customer_phone ?? '—'],
-    [
-      'Recorded',
-      sale.is_offline
-        ? `Offline on the phone, received ${dateTime(sale.created_at)}`
-        : `Received ${dateTime(sale.created_at)}`,
-    ],
-  ];
-
-  return (
-    <Drawer open onClose={onClose} title="Sale" size="default">
-      <div className="flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-mono text-22 font-semibold text-text">{rwf(sale.total_amount)}</span>
-          <StatusChip tone={st.tone}>{st.label}</StatusChip>
-        </div>
-        {sale.sale_status === 'voided' ? (
-          <Banner tone="info" title="Undone by the attendant">
-            {sale.void_reason ? `Reason: ${sale.void_reason}. ` : ''}It no longer counts towards any total, and is kept
-            here for the record.
-          </Banner>
-        ) : null}
-        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5">
-          {rows.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-13 text-text-muted">{k}</dt>
-              <dd className="m-0 text-14 text-text">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {split.length ? (
-          <div className="flex flex-col gap-2.5 rounded-card bg-surface-muted p-4">
-            <p className="m-0 text-14 font-semibold text-text">{split.length > 1 ? 'Paid two ways' : 'Paid in advance'}</p>
-            {split.map(([m, amount]) => (
-              <div key={m} className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-14 text-text">
-                  <span aria-hidden className={cx('size-2 rounded-full', PAY_DOT[m])} />
-                  {PAY[m] ?? m}
-                  {m === 'MOMO' && sale.customer_phone ? ` · ${sale.customer_phone}` : ''}
-                </span>
-                <span className="font-mono text-13 font-medium text-text">{rwf(amount)}</span>
-              </div>
-            ))}
-            <div className="flex justify-between border-t border-border pt-2.5">
-              <span className="text-14 font-semibold text-text">Total</span>
-              <span className="font-mono text-14 font-semibold text-text">{rwf(sale.total_amount)}</span>
-            </div>
-          </div>
-        ) : null}
-        {sale.is_flagged ? (
-          <div className="flex flex-col gap-3 rounded-control bg-danger-tint p-4">
-            <p className="m-0 flex items-center gap-2 text-14 font-semibold text-danger">
-              <Flag size={16} aria-hidden /> Flagged for a closer look
-            </p>
-            <p className="m-0 text-14 text-text">{sale.flag_reason ?? 'No reason recorded.'}</p>
-            {canFlag ? (
-              <Button icon={FlagOff} onClick={unflag} loading={saving}>
-                Remove flag
-              </Button>
-            ) : null}
-          </div>
-        ) : !canFlag ? null : (
-          <form onSubmit={flag} noValidate className="flex flex-col gap-3 border-t border-border pt-5">
-            <label htmlFor="flag-reason" className="text-13 font-medium text-text-secondary">
-              Flag for a closer look
-            </label>
-            <Input.TextArea
-              id="flag-reason"
-              autoFocus={focusFlag}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="What looks wrong: the amount, the pump, the payment…"
-              autoSize={{ minRows: 2, maxRows: 5 }}
-              maxLength={500}
-              status={problem ? 'error' : undefined}
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? 'flag-problem' : undefined}
-            />
-            {problem ? (
-              <p id="flag-problem" className="m-0 text-12 text-danger">
-                {problem}
-              </p>
-            ) : null}
-            <Button icon={Flag} htmlType="submit" loading={saving}>
-              Flag this sale
-            </Button>
-          </form>
-        )}
-      </div>
-    </Drawer>
   );
 }
