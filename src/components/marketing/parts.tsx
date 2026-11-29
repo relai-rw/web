@@ -64,7 +64,6 @@ export function SectionHead({
 export const PRODUCTS = [
   { label: 'Gasoline', dot: 'bg-product-gasoline' },
   { label: 'Diesel', dot: 'bg-product-diesel' },
-  { label: 'EV AC', dot: 'bg-product-ev-ac' },
   { label: 'EV DC fast', dot: 'bg-product-ev-dc' },
   { label: 'EV DC ultra', dot: 'bg-product-ev-ultra' },
 ] as const;

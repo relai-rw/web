@@ -39,6 +39,8 @@ export interface ReconciliationSummary {
     pumpId: string;
     pumpNumber: number;
     productType: string;
+    /** What the pump sells; absent on reports from before dual pumps. */
+    productTypes?: string[];
     unit: string;
     reason: 'variance' | 'readings_missing' | null;
     meteredQuantity: number | null;
@@ -65,6 +67,8 @@ export interface LivePump {
   id: string;
   pump_number: number;
   product_type: string;
+  /** ["GASOLINE", "DIESEL"] for a dual pump; absent on older responses. */
+  product_types?: string[];
   unit: string;
   kind: 'pump' | 'charger';
   status: 'in_use' | 'idle' | 'charging' | 'available' | 'offline';

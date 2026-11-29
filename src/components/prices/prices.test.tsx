@@ -79,3 +79,33 @@ describe('SchedulePanel buttons', () => {
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
   });
 });
+
+describe('EV · AC, no longer sold', () => {
+  const ac = { id: 'a', product_type: 'EV_AC', unit: 'KWH', price_per_unit: 250, effective_at: '2026-10-01T04:00:00Z' };
+  const options = async () => {
+    await userEvent.click(screen.getByRole('combobox', { name: 'Product' }));
+    return [...document.querySelectorAll('.ant-select-item-option')].map((o) => o.textContent);
+  };
+
+  it('is not offered for a new price', async () => {
+    render(<SchedulePanel draft={{ editing: null, product: 'GASOLINE' }} current={{}} canEdit onProduct={vi.fn()} onSave={vi.fn()} onCancelChange={vi.fn()} onDone={vi.fn()} />);
+    expect(await options()).toEqual(['Gasoline', 'Diesel', 'EV · DC fast', 'EV · DC ultra']);
+  });
+
+  it('starts a new change on a product still sold, even after editing an AC one', () => {
+    render(<SchedulePanel draft={{ editing: null, product: 'EV_AC' }} current={{}} canEdit onProduct={vi.fn()} onSave={vi.fn()} onCancelChange={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByTitle('Gasoline')).toBeTruthy();
+  });
+
+  it('keeps an AC change already scheduled by name, so it can still be edited or cancelled', () => {
+    render(<SchedulePanel draft={{ editing: ac, product: 'EV_AC' }} current={{}} canEdit onProduct={vi.fn()} onSave={vi.fn()} onCancelChange={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByTitle('EV · AC')).toBeTruthy();
+  });
+
+  it('still shows its last price, as a card that sets nothing', () => {
+    render(<PriceCard product="EV_AC" row={ac} selected={false} editable onPick={vi.fn()} />);
+    expect(screen.getByText('EV · AC')).toBeTruthy();
+    expect(screen.getByText(/no longer sold/)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

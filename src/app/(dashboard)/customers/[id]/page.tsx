@@ -15,7 +15,7 @@ import { discountWords, getCustomer, getStatement, updateCard, type Card } from 
 import {
   AddCardDrawer,
   CardsTable,
-  DISCOUNT_PRODUCTS,
+  discountProducts,
   EditCustomerDrawer,
   StatementTable,
   StopCardDrawer,
@@ -210,7 +210,7 @@ function CustomerView() {
         <div className="flex flex-col gap-4">
           <Panel title="Discount" action={canManage ? { label: 'Edit', onClick: () => setPanel('edit') } : undefined}>
             <dl className="m-0 flex flex-col">
-              {DISCOUNT_PRODUCTS.map((p, i) => {
+              {discountProducts(c.discounts).map((p, i) => {
                 const d = c.discounts.find((x) => x.product_type === p);
                 return (
                   <div key={p} className={`flex items-center justify-between py-2.5 ${i ? 'border-t border-border' : ''}`}>
