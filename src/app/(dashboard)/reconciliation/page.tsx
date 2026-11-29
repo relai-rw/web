@@ -21,7 +21,7 @@ import {
   type Report,
 } from '@/components/reconciliation/types';
 import { cx } from '@/lib/cx';
-import { formatMeter, pointLabel, productName } from '@/lib/product-types';
+import { formatMeter, pointLabel, productSetName, pumpProducts } from '@/lib/product-types';
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
 import { fullDate } from '@/lib/dates';
@@ -154,7 +154,7 @@ function ReconciliationView() {
   };
 
   const exportRows = (report?.pumpBreakdown ?? []).map((l) => ({
-    pump: `${pointLabel(l.pumpNumber, l.productType)} · ${productName(l.productType)}`,
+    pump: `${pointLabel(l.pumpNumber, l.productType)} · ${productSetName(pumpProducts(l))}`,
     opening: l.openingReading ?? '',
     closing: l.closingReading ?? '',
     metered: l.meteredQuantity === null ? '' : formatMeter(l.meteredQuantity, l.unit),

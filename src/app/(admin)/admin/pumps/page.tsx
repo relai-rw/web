@@ -4,26 +4,30 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { App, Input, InputNumber, Modal, Select } from 'antd';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
-import { Banner, Button, PageHeader, Panel, StatusChip, Tag } from '@/components/ui';
+import { Banner, Button, PageHeader, Panel, StatusChip } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
+import { ProductTags } from '@/components/pumps/ProductTags';
+import { DEFAULT_PUMP_PRODUCTS, PumpProductField } from '@/components/pumps/views';
 import { cx } from '@/lib/cx';
 import {
   CONNECTOR_TYPES,
-  PRODUCT_TYPES,
   connectorShort,
   isEvProductType,
   pointLabel,
-  productCode,
-  productColor,
-  productName,
+  productSetKey,
+  productSetName,
+  pumpProducts,
 } from '@/lib/product-types';
+import type { ProductType } from '@/types';
 
 interface PointRow {
   id: string;
   station_id: string;
   pump_number: number;
   product_type: string;
+  /** Absent on responses from before dual pumps; read with `pumpProducts`. */
+  product_types?: string[];
   status: 'active' | 'inactive';
   connector_type: string | null;
   power_kw: number | null;
@@ -102,7 +106,7 @@ export default function AdminPumpsPage() {
     (p) =>
       !needle ||
       pointLabel(p.pump_number, p.product_type).toLowerCase().includes(needle) ||
-      productName(p.product_type).toLowerCase().includes(needle) ||
+      productSetName(pumpProducts(p)).toLowerCase().includes(needle) ||
       (stationName.get(p.station_id)?.name ?? '').toLowerCase().includes(needle),
   );
 
@@ -203,13 +207,11 @@ export default function AdminPumpsPage() {
                       <th scope="row" className={cx(cell, 'text-left')}>
                         <span className="flex items-center gap-2.5">
                           <span className="text-14 font-semibold whitespace-nowrap text-text">{label}</span>
-                          <Tag color={productColor(p.product_type)} className="whitespace-nowrap">
-                            {productCode(p.product_type)}
-                          </Tag>
+                          <ProductTags types={pumpProducts(p)} />
                         </span>
                       </th>
                       <td className={cx(cell, 'text-14 text-text')}>{stationName.get(p.station_id)?.name ?? '—'}</td>
-                      <td className={cx(cell, 'text-14 text-text')}>{productName(p.product_type)}</td>
+                      <td className={cx(cell, 'text-14 text-text')}>{productSetName(pumpProducts(p))}</td>
                       <td className={cx(cell, 'text-14 text-text-secondary')}>
                         {isEvProductType(p.product_type)
                           ? `${connectorShort(p.connector_type)} · ${num(p.power_kw ?? 0)} kW`
@@ -286,13 +288,15 @@ function PointModal({
 }) {
   const [stationId, setStationId] = useState<string | undefined>(point?.station_id ?? defaultStation);
   const [number, setNumber] = useState<number | null>(point?.pump_number ?? null);
-  const [product, setProduct] = useState(point?.product_type ?? 'GASOLINE');
+  const [product, setProduct] = useState<ProductType[]>(() => (point ? pumpProducts(point) : DEFAULT_PUMP_PRODUCTS));
   const [connector, setConnector] = useState<string | undefined>(point?.connector_type ?? undefined);
   const [power, setPower] = useState<number | null>(point?.power_kw ?? null);
   const [status, setStatus] = useState<'active' | 'inactive'>(point?.status ?? 'active');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const ev = isEvProductType(product);
+  const ev = product.some(isEvProductType);
+  // Only a changed product is sent: the API refuses EV · AC, so an AC charger left as it is must not resend it.
+  const productChanged = !point || productSetKey(product) !== productSetKey(pumpProducts(point));
 
   useEffect(() => {
     if (point || !stationId) return;
@@ -315,10 +319,10 @@ function PointModal({
     setSaving(true);
     try {
       const evFields = ev ? { connector_type: connector, power_kw: power } : {};
-      if (point)
-        await api.patch(`/pumps/${point.id}`, { pump_number: number, product_type: product, status, ...evFields });
-      else await api.post('/pumps', { station_id: stationId, pump_number: number, product_type: product, ...evFields });
-      onDone(`${pointLabel(number, product)} is ${point ? 'updated' : 'added'}.`);
+      const products = productChanged ? { product_types: product } : {};
+      if (point) await api.patch(`/pumps/${point.id}`, { pump_number: number, ...products, status, ...evFields });
+      else await api.post('/pumps', { station_id: stationId, pump_number: number, ...products, ...evFields });
+      onDone(`${pointLabel(number, product[0])} is ${point ? 'updated' : 'added'}.`);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'It could not be saved.');
       setSaving(false);
@@ -353,17 +357,7 @@ function PointModal({
             />
           </div>
         ) : null}
-        <div className="flex flex-col gap-2">
-          <label htmlFor="pm-product" className="text-13 font-medium text-text-secondary">
-            What it sells
-          </label>
-          <Select
-            id="pm-product"
-            value={product}
-            onChange={setProduct}
-            options={PRODUCT_TYPES.map((p) => ({ value: p, label: productName(p) }))}
-          />
-        </div>
+        <PumpProductField id="pm-product" value={product} onChange={setProduct} current={point} />
         <div className="flex flex-col gap-2">
           <label htmlFor="pm-number" className="text-13 font-medium text-text-secondary">
             Number

@@ -3,10 +3,11 @@
 import { useState, type FormEvent } from 'react';
 import { Input, Select } from 'antd';
 import { Check, CircleCheck, Flag } from 'lucide-react';
-import { Button, Panel, StatusChip, Tag, type StatusTone } from '@/components/ui';
+import { Button, Panel, StatusChip, type StatusTone } from '@/components/ui';
 import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overview/panels';
 import { cx } from '@/lib/cx';
-import { formatMeter, pointLabel, productCode, productColor } from '@/lib/product-types';
+import { ProductTags } from '@/components/pumps/ProductTags';
+import { formatMeter, pointLabel, pumpProducts } from '@/lib/product-types';
 import type { Decision, PumpLine, PumpShifts, Report } from './types';
 
 const signed = (n: number, unit?: string) => {
@@ -103,9 +104,7 @@ export function PumpTable({
                       <span className="text-14 font-semibold whitespace-nowrap text-text">
                         {pointLabel(l.pumpNumber, l.productType)}
                       </span>
-                      <Tag color={productColor(l.productType)} className="whitespace-nowrap">
-                        {productCode(l.productType)}
-                      </Tag>
+                      <ProductTags types={pumpProducts(l)} />
                     </button>
                   </th>
                   <td className={cx(cell, right, 'font-mono text-13 text-text-secondary')}>

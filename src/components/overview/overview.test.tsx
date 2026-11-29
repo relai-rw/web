@@ -108,6 +108,26 @@ describe('panels', () => {
     expect(rows[1].textContent).toContain('74.7 kWh');
   });
 
+  it('tags a dual pump with both fuels, and an older row by its one product', () => {
+    const pumps: LivePump[] = [
+      { id: 'p1', pump_number: 1, product_type: 'GASOLINE', product_types: ['GASOLINE', 'DIESEL'], unit: 'L', kind: 'pump', status: 'idle', today: { quantity: 0, revenue: 0, sales: 0 } },
+      { id: 'p2', pump_number: 2, product_type: 'DIESEL', unit: 'L', kind: 'pump', status: 'idle', today: { quantity: 0, revenue: 0, sales: 0 } },
+    ];
+    render(<PumpsPanel pumps={pumps} loading={false} error={null} onRetry={vi.fn()} />);
+    const [dual, single] = screen.getAllByRole('row').slice(1);
+    expect(within(dual).getByText('GAS')).toBeTruthy();
+    expect(within(dual).getByText('DSL')).toBeTruthy();
+    expect(within(single).queryByText('GAS')).toBeNull();
+    expect(within(single).getByText('DSL')).toBeTruthy();
+  });
+
+  it('names what a dual pump under review sells', () => {
+    const s = summary();
+    s.items[0] = { ...s.items[0], productType: 'GASOLINE', productTypes: ['GASOLINE', 'DIESEL'] };
+    render(<ReconciliationPanel summary={s} loading={false} />);
+    expect(screen.getByText('Pump 2 · Gasoline and diesel')).toBeTruthy();
+  });
+
   it('shows a voided sale muted, with its status in words', () => {
     const sale: RecentSale = {
       id: 's1',

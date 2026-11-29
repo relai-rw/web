@@ -8,7 +8,15 @@ import { Banner, Button, Panel, Tag } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { num } from '@/components/overview/panels';
 import { cx } from '@/lib/cx';
-import { PRODUCT_TYPES, productCode, productColor, productName, unitForProduct } from '@/lib/product-types';
+import {
+  SELLABLE_PRODUCT_TYPES,
+  isSellableProduct,
+  productChoices,
+  productCode,
+  productColor,
+  productName,
+  unitForProduct,
+} from '@/lib/product-types';
 import { fromKigaliWall, nextSixAm, toKigaliWall, type HistoryRow, type PriceRow } from './data';
 
 const per = (product: string) => (unitForProduct(product) === 'KWH' ? 'per kWh' : 'per litre');
@@ -61,6 +69,10 @@ export function ScheduledBanner({ change, onEdit }: { change: PriceRow; onEdit: 
   );
 }
 
+/**
+ * A price in force. A product no longer sold (EV · AC) still shows its last price,
+ * but as a plain card: there is no new price to set for it.
+ */
 export function PriceCard({
   product,
   row,
@@ -75,22 +87,14 @@ export function PriceCard({
   editable?: boolean;
   onPick: () => void;
 }) {
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      aria-pressed={selected}
-      className={cx(
-        'flex min-w-0 cursor-pointer flex-col gap-3.5 rounded-card border bg-surface p-5 text-left transition-colors hover:border-border-strong',
-        selected ? 'border-primary' : 'border-border',
-        focusRing,
-      )}
-    >
+  const sold = isSellableProduct(product);
+  const body = (
+    <>
       <span className="flex items-start justify-between gap-2">
         <Tag color={productColor(product)} className="whitespace-nowrap">
           {productCode(product)}
         </Tag>
-        {editable ? <Pencil size={16} aria-hidden className="text-text-muted" /> : null}
+        {editable && sold ? <Pencil size={16} aria-hidden className="text-text-muted" /> : null}
       </span>
       <span className="text-14 font-semibold text-text">{productName(product)}</span>
       <span className="flex items-baseline gap-1.5">
@@ -100,7 +104,27 @@ export function PriceCard({
         </span>
         <span className="text-14 whitespace-nowrap text-text-secondary">{per(product)}</span>
       </span>
-      <span className="text-12 text-text-muted">Since {shortDate(row.effective_at)}</span>
+      <span className="text-12 text-text-muted">
+        Since {shortDate(row.effective_at)}
+        {sold ? '' : ' · no longer sold'}
+      </span>
+    </>
+  );
+  const box = 'flex min-w-0 flex-col gap-3.5 rounded-card border bg-surface p-5 text-left';
+  if (!sold) return <div className={cx(box, 'border-border')}>{body}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={selected}
+      className={cx(
+        box,
+        'cursor-pointer transition-colors hover:border-border-strong',
+        selected ? 'border-primary' : 'border-border',
+        focusRing,
+      )}
+    >
+      {body}
     </button>
   );
 }
@@ -191,7 +215,8 @@ export function SchedulePanel({
   onDone: () => void;
 }) {
   const editing = draft.editing;
-  const product = editing?.product_type ?? draft.product;
+  // A change already scheduled keeps its product; a new one is only for what is still sold.
+  const product = editing?.product_type ?? (isSellableProduct(draft.product) ? draft.product : SELLABLE_PRODUCT_TYPES[0]);
   const now = current[product]?.price_per_unit ?? null;
   const [price, setPrice] = useState<number | null>(editing?.price_per_unit ?? null);
   const [mode, setMode] = useState<'later' | 'now'>('later');
@@ -245,7 +270,7 @@ export function SchedulePanel({
             value={product}
             onChange={onProduct}
             disabled={Boolean(editing)}
-            options={PRODUCT_TYPES.map((p) => ({ value: p, label: productName(p) }))}
+            options={productChoices(product).map((p) => ({ value: p, label: productName(p) }))}
           />
         </div>
         <div className="flex flex-col gap-2">
