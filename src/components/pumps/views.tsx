@@ -153,8 +153,9 @@ export function PointCard({
       className="flex min-w-0 flex-col gap-4.5 rounded-card border border-border bg-surface p-5"
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <h3 className="m-0 truncate text-18 font-semibold text-text">{label}</h3>
+        {/* The name stays whole; a dual pump's two tags drop under it when the card is narrow. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <h3 className="m-0 shrink-0 text-18 font-semibold whitespace-nowrap text-text">{label}</h3>
           <ProductTags types={pumpProducts(point)} />
         </div>
         <StatusChip tone={s.tone} icon={s.icon}>
