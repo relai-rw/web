@@ -124,6 +124,7 @@ export default function PricesPage() {
           padded={false}
           extra={
             <ExportButton
+              look="link"
               filename={`${currentStation.name}-price-history`}
               data={(history.data ?? []).map((r) => ({
                 date: r.effective_at.slice(0, 16).replace('T', ' '),

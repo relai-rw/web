@@ -2,8 +2,10 @@
 
 import React from 'react';
 import { Dropdown } from 'antd';
-import { Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { ArrowRight, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { focusRing } from '@/components/ui/focus';
+import { cx } from '@/lib/cx';
 import { themedColors } from '@/theme/tokens';
 
 /**
@@ -30,9 +32,11 @@ interface ExportButtonProps {
   filename: string;
   /** The button's text; "Export" unless the page names what it exports. */
   label?: string;
+  /** link: the "Export →" text link a panel head uses, as on Prices. The page head keeps the outlined button. */
+  look?: 'button' | 'link';
 }
 
-export default function ExportButton({ data, columns, filename, label = 'Export' }: ExportButtonProps) {
+export default function ExportButton({ data, columns, filename, label = 'Export', look = 'button' }: ExportButtonProps) {
   const exportToExcel = async () => {
     const ExcelJS = await import('exceljs');
     const workbook = new ExcelJS.Workbook();
@@ -124,7 +128,20 @@ export default function ExportButton({ data, columns, filename, label = 'Export'
 
   return (
     <Dropdown menu={{ items }} trigger={['click']}>
-      <Button icon={Download}>{label}</Button>
+      {look === 'link' ? (
+        <button
+          type="button"
+          className={cx(
+            'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-badge border-0 bg-transparent p-0 text-13 font-medium text-link hover:underline',
+            focusRing,
+          )}
+        >
+          {label}
+          <ArrowRight size={14} aria-hidden />
+        </button>
+      ) : (
+        <Button icon={Download}>{label}</Button>
+      )}
     </Dropdown>
   );
 }
