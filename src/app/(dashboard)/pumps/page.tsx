@@ -7,6 +7,8 @@ import { Banner, Button, PageHeader, Panel } from '@/components/ui';
 import { PanelError } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { getPoints, type Point } from '@/components/pumps/data';
+import { getCurrent } from '@/components/prices/data';
+import { pumpProducts } from '@/lib/product-types';
 import {
   AddPointModal,
   EndMaintenanceModal,
@@ -29,6 +31,12 @@ export default function PumpsPage() {
   const stationId = currentStation?.id ?? null;
 
   const points = usePolled(stationId, () => getPoints(stationId!), 30_000);
+  // A dual pump's live row prices only its first fuel; the other comes from the station's prices.
+  const dual = (points.data ?? []).some((p) => pumpProducts(p).length > 1);
+  const current = usePolled(dual ? stationId : null, () => getCurrent(stationId!), 60_000);
+  const prices = current.data
+    ? Object.fromEntries(Object.entries(current.data.prices ?? {}).map(([k, r]) => [k, r?.price_per_unit ?? null]))
+    : undefined;
   const [show, setShow] = useState<Show>('all');
   const [now, setNow] = useState(() => Date.now());
   const [adding, setAdding] = useState(false);
@@ -123,6 +131,7 @@ export default function PumpsPage() {
               key={p.id}
               point={p}
               now={now}
+              prices={prices}
               canManage={canManage}
               onReport={() => setReport(p)}
               onStart={() => setStarting(p)}

@@ -12,7 +12,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { Banner, Button, StatusChip, Tag, type StatusTone } from '@/components/ui';
+import { Banner, Button, StatusChip, type StatusTone } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { BarChart } from '@/components/overview/BarChart';
 import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overview/panels';
@@ -20,15 +20,22 @@ import { kigaliWindow } from '@/lib/kigali';
 import { cx } from '@/lib/cx';
 import {
   CONNECTOR_TYPES,
-  PRODUCT_TYPES,
+  PUMP_PRODUCT_SETS,
   connectorShort,
   formatMeter,
   isEvProductType,
+  normalizeProductType,
   pointLabel,
-  productCode,
-  productColor,
   productName,
+  productSetFromKey,
+  productSetKey,
+  productSetName,
+  pumpProductSetChoices,
+  pumpProducts,
+  type PumpProductFields,
 } from '@/lib/product-types';
+import type { ProductType } from '@/types';
+import { ProductTags } from './ProductTags';
 import {
   addPoint,
   endMaintenance,
@@ -75,8 +82,23 @@ export const lastSale = (iso: string | null, now: number) => {
   );
 };
 
-/** The card's line under the name: product and price, plus connector and power for a charger. */
-export function pointMeta(p: Point): string {
+/**
+ * The card's line under the name: product and price, plus connector and power for a
+ * charger. The live row prices only its first product, so a dual pump's other price
+ * comes from `prices` (the station's prices in force); until they load it is named only.
+ */
+export function pointMeta(p: Point, prices?: Partial<Record<string, number | null>>): string {
+  const types = pumpProducts(p);
+  if (types.length > 1) {
+    if (!prices) return productSetName(types);
+    const first = normalizeProductType(p.product_type);
+    return types
+      .map((t, i) => {
+        const v = t === first && p.price_per_unit !== null ? p.price_per_unit : (prices[t] ?? null);
+        return `${i ? productName(t).toLowerCase() : productName(t)} ${v === null ? 'no price set' : rwf(v)}`;
+      })
+      .join(' · ');
+  }
   const name = productName(p.product_type).replace(/^EV · /, '');
   const price =
     p.price_per_unit === null ? 'no price set' : `${rwf(p.price_per_unit)} per ${p.unit === 'KWH' ? 'kWh' : 'litre'}`;
@@ -91,6 +113,7 @@ export function pointMeta(p: Point): string {
 export function PointCard({
   point,
   now,
+  prices,
   canManage,
   onReport,
   onStart,
@@ -99,6 +122,8 @@ export function PointCard({
 }: {
   point: Point;
   now: number;
+  /** The station's prices in force by product, for a dual pump's second price. */
+  prices?: Partial<Record<string, number | null>>;
   canManage: boolean;
   onReport: () => void;
   onStart: () => void;
@@ -130,15 +155,13 @@ export function PointCard({
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <h3 className="m-0 truncate text-18 font-semibold text-text">{label}</h3>
-          <Tag color={productColor(point.product_type)} className="whitespace-nowrap">
-            {productCode(point.product_type)}
-          </Tag>
+          <ProductTags types={pumpProducts(point)} />
         </div>
         <StatusChip tone={s.tone} icon={s.icon}>
           {s.label}
         </StatusChip>
       </div>
-      <p className="m-0 -mt-2.5 truncate text-13 text-text-muted">{pointMeta(point)}</p>
+      <p className="m-0 -mt-2.5 truncate text-13 text-text-muted">{pointMeta(point, prices)}</p>
       <div className="flex flex-col gap-1.5">
         <span className="type-overline text-text-muted">
           {point.kind === 'charger' ? 'Delivered today' : 'Dispensed today'}
@@ -526,6 +549,50 @@ export function PumpReportDrawer({ point, onClose }: { point: Point | null; onCl
   );
 }
 
+/** A new fuel pump sells both fuels unless someone says otherwise. */
+export const DEFAULT_PUMP_PRODUCTS: ProductType[] = [...PUMP_PRODUCT_SETS[0]];
+
+/**
+ * "What it sells", for adding or editing a pump or charger: the sets a pump can be set
+ * up with. `current` is what an existing pump sells today; when that is no longer
+ * offered (an EV · AC charger) it stays listed, disabled, so the field still says so.
+ */
+export function PumpProductField({
+  id,
+  value,
+  onChange,
+  current,
+}: {
+  id: string;
+  value: readonly string[];
+  onChange: (types: ProductType[]) => void;
+  current?: PumpProductFields | null;
+}) {
+  const choices = pumpProductSetChoices(current ? pumpProducts(current) : null);
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-13 font-medium text-text-secondary">
+        What it sells
+      </label>
+      <Select
+        id={id}
+        value={productSetKey(value)}
+        onChange={(key: string) => onChange(productSetFromKey(key))}
+        options={choices.map((c) => ({
+          value: productSetKey(c.types),
+          label: c.sellable ? productSetName(c.types) : `${productSetName(c.types)} (no longer offered)`,
+          disabled: !c.sellable,
+        }))}
+      />
+      {value.length > 1 ? (
+        <p className="m-0 text-12 text-text-muted">
+          Both fuels share the pump’s one meter, so attendants read it once, not per fuel.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function AddPointModal({
   stationId,
   open,
@@ -538,12 +605,12 @@ export function AddPointModal({
   onDone: () => void;
 }) {
   const [number, setNumber] = useState<number | null>(null);
-  const [product, setProduct] = useState('GASOLINE');
+  const [product, setProduct] = useState<ProductType[]>(DEFAULT_PUMP_PRODUCTS);
   const [connector, setConnector] = useState<string | undefined>(undefined);
   const [power, setPower] = useState<number | null>(null);
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const ev = isEvProductType(product);
+  const ev = product.some(isEvProductType);
 
   useEffect(() => {
     if (!open) return;
@@ -565,7 +632,7 @@ export function AddPointModal({
       await addPoint({
         station_id: stationId,
         pump_number: number,
-        product_type: product,
+        product_types: product,
         ...(ev ? { connector_type: connector, power_kw: power! } : {}),
       });
       setNumber(null);
@@ -592,17 +659,7 @@ export function AddPointModal({
     >
       <div className="flex flex-col gap-4">
         {problem ? <Banner tone="danger" title={problem} /> : null}
-        <div className="flex flex-col gap-2">
-          <label htmlFor="pt-product" className="text-13 font-medium text-text-secondary">
-            What it sells
-          </label>
-          <Select
-            id="pt-product"
-            value={product}
-            onChange={setProduct}
-            options={PRODUCT_TYPES.map((p) => ({ value: p, label: productName(p) }))}
-          />
-        </div>
+        <PumpProductField id="pt-product" value={product} onChange={setProduct} />
         <div className="flex flex-col gap-2">
           <label htmlFor="pt-number" className="text-13 font-medium text-text-secondary">
             Number
