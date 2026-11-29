@@ -7,7 +7,7 @@ const post = vi.fn();
 vi.mock('@/lib/api', () => ({ default: { post: (...a: unknown[]) => post(...a), get: vi.fn(), patch: vi.fn() } }));
 
 const { discountWords } = await import('./types');
-const { CardsTable, CustomersTable, StatementTable, TopUpDrawer, discountsFrom, parseRwf } = await import('./views');
+const { CardsTable, CustomersTable, DiscountGrid, StatementTable, TopUpDrawer, discountProducts, discountsFrom, parseRwf } = await import('./views');
 
 const NOW = Date.parse('2026-11-22T10:00:00Z');
 const row = (over: Partial<CustomerRow> = {}): CustomerRow => ({
@@ -33,6 +33,18 @@ describe('customer wording', () => {
     expect(parseRwf('1,000,000')).toBe(1000000);
     expect(parseRwf(' ')).toBeNull();
     expect(discountsFrom({ GASOLINE: '20', DIESEL: '', EV_AC: '0' })).toEqual([{ product_type: 'GASOLINE', amount_per_unit: 20 }]);
+  });
+
+  it('offers discounts on what is sold now, keeping an old AC discount a customer still has', () => {
+    render(<DiscountGrid value={{}} onChange={vi.fn()} />);
+    expect(screen.getAllByRole('textbox').map((i) => i.getAttribute('aria-label'))).toEqual([
+      'Gasoline discount',
+      'Diesel discount',
+      'EV · DC fast discount',
+      'EV · DC ultra discount',
+    ]);
+    expect(discountProducts([{ product_type: 'EV_AC', amount_per_unit: 15 }])).toEqual(['GASOLINE', 'DIESEL', 'EV_AC', 'EV_DC_FAST', 'EV_DC_ULTRA']);
+    expect(discountProducts([{ product_type: 'EV_AC', amount_per_unit: 0 }])).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA']);
   });
 });
 
