@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MaintenanceBanners, PointCard, lastSale, pointMeta, sinceLabel } from './views';
 import type { Point } from './data';
+
+const post = vi.fn();
+const get = vi.fn();
+vi.mock('@/lib/api', () => ({ default: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), patch: vi.fn() } }));
+
+const { AddPointModal, MaintenanceBanners, PointCard, PumpProductField, lastSale, pointMeta, sinceLabel } = await import('./views');
 
 const point = (over: Partial<Point> = {}): Point => ({
   id: 'p1',
@@ -74,5 +79,65 @@ describe('pump cards', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByText('Pump 1 has been offline since 09:00')).toBeTruthy();
     expect(screen.getByText(/by Jean Claude: Nozzle leaking/)).toBeTruthy();
+  });
+
+  it('tags a dual pump with both fuels, and names both with their prices', () => {
+    const dual = point({ product_types: ['GASOLINE', 'DIESEL'] });
+    render(<PointCard point={dual} now={0} canManage onReport={vi.fn()} onStart={vi.fn()} onEnd={vi.fn()} onLog={vi.fn()} />);
+    const card = screen.getByRole('article', { name: 'Pump 1' });
+    expect(within(card).getByText('GAS')).toBeTruthy();
+    expect(within(card).getByText('DSL')).toBeTruthy();
+    expect(pointMeta(dual)).toBe('Gasoline and diesel');
+    expect(pointMeta(dual, { GASOLINE: 1633, DIESEL: 1592 })).toBe('Gasoline RWF 1,633 · diesel RWF 1,592');
+    expect(pointMeta(dual, { GASOLINE: 1633 })).toBe('Gasoline RWF 1,633 · diesel no price set');
+  });
+
+  it('falls back to product_type when the response has no product_types', () => {
+    render(<PointCard point={point({ product_type: 'DIESEL' })} now={0} canManage onReport={vi.fn()} onStart={vi.fn()} onEnd={vi.fn()} onLog={vi.fn()} />);
+    const card = screen.getByRole('article', { name: 'Pump 1' });
+    expect(within(card).getByText('DSL')).toBeTruthy();
+    expect(within(card).queryByText('GAS')).toBeNull();
+  });
+
+  it('keeps showing an old AC charger as AC', () => {
+    const ac = point({ product_type: 'EV_AC', kind: 'charger', unit: 'KWH', connector_type: 'TYPE2', power_kw: 22, price_per_unit: 250 });
+    render(<PointCard point={ac} now={0} canManage onReport={vi.fn()} onStart={vi.fn()} onEnd={vi.fn()} onLog={vi.fn()} />);
+    expect(within(screen.getByRole('article', { name: 'Charger 1' })).getByText('EV AC')).toBeTruthy();
+    expect(pointMeta(ac)).toBe('AC · Type 2 · 22 kW · RWF 250 per kWh');
+  });
+});
+
+describe('adding a pump or charger', () => {
+  const options = async () => {
+    await userEvent.click(screen.getByRole('combobox', { name: 'What it sells' }));
+    return [...document.querySelectorAll('.ant-select-item-option')].map((o) => o.textContent);
+  };
+
+  it('starts on gasoline and diesel and sends both', async () => {
+    get.mockResolvedValue({ data: { nextNumber: 3 } });
+    post.mockResolvedValue({ data: {} });
+    const onDone = vi.fn();
+    render(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={onDone} />);
+    expect(screen.getByTitle('Gasoline and diesel')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Number' })).toHaveProperty('value', '3'));
+    await userEvent.click(screen.getByRole('button', { name: 'Add pump' }));
+    expect(post).toHaveBeenCalledWith('/pumps', { station_id: 's1', pump_number: 3, product_types: ['GASOLINE', 'DIESEL'] });
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  it('offers the five sets and no AC charging', async () => {
+    get.mockResolvedValue({ data: { nextNumber: 1 } });
+    render(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(await options()).toEqual(['Gasoline and diesel', 'Gasoline', 'Diesel', 'EV · DC fast', 'EV · DC ultra']);
+  });
+
+  it('keeps an AC charger’s own product when editing it, but not as a choice', async () => {
+    const onChange = vi.fn();
+    render(<PumpProductField id="ps" value={['EV_AC']} onChange={onChange} current={{ product_type: 'EV_AC' }} />);
+    expect(screen.getByTitle('EV · AC (no longer offered)')).toBeTruthy();
+    expect(await options()).toContain('EV · AC (no longer offered)');
+    expect(document.querySelector('.ant-select-item-option-disabled')?.textContent).toBe('EV · AC (no longer offered)');
+    await userEvent.click(screen.getByTitle('EV · DC fast'));
+    expect(onChange).toHaveBeenCalledWith(['EV_DC_FAST']);
   });
 });

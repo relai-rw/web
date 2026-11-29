@@ -16,7 +16,10 @@ export interface Maintenance {
 export interface Point {
   id: string;
   pump_number: number;
+  /** The first of `product_types`; the only field on responses from before dual pumps. */
   product_type: string;
+  /** What it sells, in the usual order: ["GASOLINE", "DIESEL"] for a dual pump. Read with `pumpProducts`. */
+  product_types?: string[];
   unit: 'L' | 'KWH';
   kind: 'pump' | 'charger';
   connector_type: string | null;
@@ -51,7 +54,7 @@ export const nextNumber = (stationId: string) =>
 export const addPoint = (body: {
   station_id: string;
   pump_number: number;
-  product_type: string;
+  product_types: string[];
   connector_type?: string;
   power_kw?: number;
 }) => api.post('/pumps', body);

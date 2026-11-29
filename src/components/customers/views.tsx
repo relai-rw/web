@@ -9,7 +9,7 @@ import { cx } from '@/lib/cx';
 import { ymd } from '@/lib/kigali';
 import { num, rwf } from '@/components/overview/panels';
 import { lastSale } from '@/components/pumps/views';
-import { productCode, productColor, productName } from '@/lib/product-types';
+import { SELLABLE_PRODUCT_TYPES, productCode, productColor, productName, sortProducts } from '@/lib/product-types';
 import {
   createCard,
   createCustomer,
@@ -35,8 +35,15 @@ export const STATE: Record<CustomerState, { tone: StatusTone; label: string }> =
   suspended: { tone: 'neutral', label: 'Suspended' },
 };
 
-/** Products a discount can be given on, in the order the drawer lists them. */
-export const DISCOUNT_PRODUCTS = ['GASOLINE', 'DIESEL', 'EV_AC', 'EV_DC_FAST'] as const;
+/** Products a discount can be given on, in the order the drawer lists them: what is sold now. */
+export const DISCOUNT_PRODUCTS: readonly string[] = SELLABLE_PRODUCT_TYPES;
+
+/**
+ * A customer's discount rows: what is sold now, plus an old product they still have a
+ * discount on (EV · AC), so it shows and is kept on save until someone clears it.
+ */
+export const discountProducts = (discounts: Discount[] = []): string[] =>
+  sortProducts([...DISCOUNT_PRODUCTS, ...discounts.filter((d) => d.amount_per_unit > 0).map((d) => d.product_type)]);
 
 /** "Today 09:14", "Yesterday", "Thu 19 Nov", "Never": when something last happened. */
 export function usedLabel(iso: string | null, now: number): string {
@@ -121,12 +128,20 @@ export function CustomersTable({ rows, onOpen, now }: { rows: CustomerRow[]; onO
 
 /* ----------------------------------------------------------- Add customer */
 
-export function DiscountGrid({ value, onChange }: { value: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+export function DiscountGrid({
+  value,
+  onChange,
+  products = DISCOUNT_PRODUCTS,
+}: {
+  value: Record<string, string>;
+  onChange: (v: Record<string, string>) => void;
+  products?: readonly string[];
+}) {
   return (
     <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
       <legend className="mb-2.5 p-0 text-14 font-medium text-text-secondary">Discount per litre or kWh</legend>
       <div className="flex flex-col rounded-control border border-border bg-surface">
-        {DISCOUNT_PRODUCTS.map((p, i) => (
+        {products.map((p, i) => (
           <label key={p} className={cx('flex items-center gap-2.5 px-3 py-2', i > 0 && 'border-t border-border')}>
             <Tag color={productColor(p)}>{productCode(p)}</Tag>
             <span className="flex-1 text-14 text-text">{productName(p)}</span>
@@ -685,7 +700,7 @@ export function EditCustomerDrawer({
         email: email.trim() || null,
         tin: tin.replace(/\s/g, '') || null,
         low_balance_alert: parseRwf(alert),
-        discounts: DISCOUNT_PRODUCTS.map((p) => ({ product_type: p, amount_per_unit: Number(grid[p] || 0) })),
+        discounts: discountProducts(customer.discounts).map((p) => ({ product_type: p, amount_per_unit: Number(grid[p] || 0) })),
         status: suspended ? 'suspended' : 'active',
       });
       onDone(c);
@@ -723,7 +738,7 @@ export function EditCustomerDrawer({
           <TextField label="Email" value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" autoComplete="off" />
           <TextField label="TIN" value={tin} onChange={(e) => setTin(e.target.value)} hint="9 digits" inputMode="numeric" mono />
         </div>
-        <DiscountGrid value={grid} onChange={setGrid} />
+        <DiscountGrid value={grid} onChange={setGrid} products={discountProducts(customer.discounts)} />
         <TextField label="Alert managers below, RWF" value={alert} onChange={(e) => setAlert(e.target.value)} inputMode="numeric" mono />
         <label className="flex items-start gap-3 rounded-card border border-border p-4">
           <input type="checkbox" checked={suspended} onChange={(e) => setSuspended(e.target.checked)} className="mt-0.5 size-4 accent-primary" />

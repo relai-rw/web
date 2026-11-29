@@ -6,7 +6,17 @@ import { CircleCheck, CircleDashed, Info, TriangleAlert, type LucideIcon } from 
 import { Button, Panel, StatusChip, Tag, type StatusTone } from '@/components/ui';
 import { initialsOf } from '@/components/ui/Avatar';
 import { cx } from '@/lib/cx';
-import { formatMeter, pointLabel, productCode, productColor, productName, unitForProduct } from '@/lib/product-types';
+import { ProductTags } from '@/components/pumps/ProductTags';
+import {
+  formatMeter,
+  pointLabel,
+  productCode,
+  productColor,
+  productName,
+  productSetName,
+  pumpProducts,
+  unitForProduct,
+} from '@/lib/product-types';
 import type { Dashboard, LivePump, RecentSale, ReconciliationSummary, StationToday } from './data';
 import { fullDate } from '@/lib/dates';
 
@@ -82,7 +92,7 @@ export function ReconciliationPanel({ summary, loading }: { summary: Reconciliat
                   <TriangleAlert size={16} aria-hidden className={cx('shrink-0', missing ? 'text-warning' : 'text-danger')} />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-14 font-semibold text-text">
-                      {pointLabel(item.pumpNumber, item.productType)} · {productName(item.productType)}
+                      {pointLabel(item.pumpNumber, item.productType)} · {productSetName(pumpProducts(item))}
                     </span>
                     <span className="text-12 text-text-muted">
                       {missing
@@ -244,9 +254,7 @@ export function PumpsPanel({ pumps, loading, error, onRetry }: { pumps: LivePump
                     {pointLabel(p.pump_number, p.product_type)}
                   </th>
                   <td className={cx(pad, 'pr-2.5')}>
-                    <Tag color={productColor(p.product_type)} className="whitespace-nowrap">
-                      {productCode(p.product_type)}
-                    </Tag>
+                    <ProductTags types={pumpProducts(p)} />
                   </td>
                   <td className={cx(pad, 'w-full pr-2.5 text-right')}>
                     <StatusChip tone={s.tone} icon={s.icon}>

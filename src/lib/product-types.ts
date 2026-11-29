@@ -12,6 +12,24 @@ export const PRODUCT_TYPES: ProductType[] = [
 export const FUEL_PRODUCT_TYPES: ProductType[] = ['GASOLINE', 'DIESEL'];
 export const EV_PRODUCT_TYPES: ProductType[] = ['EV_AC', 'EV_DC_FAST', 'EV_DC_ULTRA'];
 
+/**
+ * What is on sale now, in the usual order. EV · AC is no longer offered: old sales
+ * and prices keep it and still show by name, but nothing new is set up with it.
+ */
+export const SELLABLE_PRODUCT_TYPES: ProductType[] = ['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA'];
+
+/**
+ * What a pump or charger can be set up to sell, and nothing else. Most fuel pumps
+ * dispense both fuels from one meter, so that set comes first and is the default.
+ */
+export const PUMP_PRODUCT_SETS: ReadonlyArray<readonly ProductType[]> = [
+  ['GASOLINE', 'DIESEL'],
+  ['GASOLINE'],
+  ['DIESEL'],
+  ['EV_DC_FAST'],
+  ['EV_DC_ULTRA'],
+];
+
 export const CONNECTOR_TYPES: ConnectorType[] = ['TYPE2', 'CCS', 'CHADEMO', 'GBT', 'TESLA'];
 
 const CONNECTOR_LABELS: Record<ConnectorType, string> = {
@@ -191,6 +209,74 @@ export function productList(types: readonly string[]): string {
     .map((t) => PRODUCT_WORDS[t])
     .join(', ');
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function isSellableProduct(type: string | undefined | null): boolean {
+  return (SELLABLE_PRODUCT_TYPES as string[]).includes(String(type ?? '').toUpperCase());
+}
+
+/**
+ * Products to offer in a picker or filter: what is sold now, plus `keep` when it is an
+ * old one already chosen (a scheduled EV · AC change, a link to AC sales), so the
+ * control still names it rather than showing a raw code.
+ */
+export function productChoices(keep?: string | null): ProductType[] {
+  if (!keep || isSellableProduct(keep)) return SELLABLE_PRODUCT_TYPES;
+  const old = normalizeProductType(keep);
+  return PRODUCT_TYPES.filter((t) => t === old || isSellableProduct(t));
+}
+
+/** Codes in the usual order (gasoline, diesel, then the EV tiers), each once. */
+export function sortProducts(types: readonly string[]): ProductType[] {
+  const known = new Set(types.map(normalizeProductType));
+  return PRODUCT_TYPES.filter((t) => known.has(t));
+}
+
+/** Whatever carries a pump's product, from any endpoint, in either spelling. */
+export interface PumpProductFields {
+  product_types?: readonly string[] | null;
+  productTypes?: readonly string[] | null;
+  product_type?: string | null;
+  productType?: string | null;
+  fuel_type?: string | null;
+  fuelType?: string | null;
+}
+
+/**
+ * What a pump sells: ["GASOLINE", "DIESEL"], ["EV_DC_FAST"]. A pump keeps one meter
+ * whatever it sells. Responses from before dual pumps carry only `product_type`.
+ */
+export function pumpProducts(pump: PumpProductFields | null | undefined): ProductType[] {
+  const list = pump?.product_types ?? pump?.productTypes;
+  if (list?.length) return sortProducts(list);
+  return [normalizeProductType(pump?.product_type ?? pump?.productType ?? pump?.fuel_type ?? pump?.fuelType)];
+}
+
+/** "Gasoline and diesel", "EV · DC fast": what a pump sells, where there is room for one label. */
+export function productSetName(types: readonly string[]): string {
+  const names = sortProducts(types).map((t, i) => (i && !isEvProductType(t) ? productName(t).toLowerCase() : productName(t)));
+  if (names.length < 3) return names.join(' and ');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** A set as one value for a select, and back: "GASOLINE+DIESEL". */
+export function productSetKey(types: readonly string[]): string {
+  return sortProducts(types).join('+');
+}
+
+export function productSetFromKey(key: string): ProductType[] {
+  return sortProducts(key.split('+').filter(Boolean));
+}
+
+/**
+ * The sets to offer for a pump: the sellable ones, plus the pump's own when it is
+ * no longer offered (an EV · AC charger), so editing it shows what it is today.
+ */
+export function pumpProductSetChoices(current?: readonly string[] | null): Array<{ types: ProductType[]; sellable: boolean }> {
+  const sets = PUMP_PRODUCT_SETS.map((s) => ({ types: [...s], sellable: true }));
+  if (!current?.length) return sets;
+  const key = productSetKey(current);
+  return sets.some((s) => productSetKey(s.types) === key) ? sets : [...sets, { types: sortProducts(current), sellable: false }];
 }
 
 /**
