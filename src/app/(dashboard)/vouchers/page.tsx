@@ -5,12 +5,16 @@ import { useRouter } from 'next/navigation';
 import { Input, Select } from 'antd';
 import { BadgePercent, CalendarClock, Plus, ReceiptText, Search, Ticket } from 'lucide-react';
 import ExportButton from '@/components/ExportButton';
-import { Banner, Button, KpiTile, PageHeader, Panel } from '@/components/ui';
+import { Banner, Button, KpiTile, PageHeader, TableCard, TableFooter } from '@/components/ui';
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { batchValue, listBatches } from '@/components/vouchers/types';
 import { BATCH_STATE, BatchesTable, CreateBatchDrawer, dayLabel } from '@/components/vouchers/views';
+import { useCodeMatch, useCompanyName } from '@/components/customers/views';
 import { useAuthStore } from '@/store/auth-store';
+
+/** Rows per page. */
+const PAGE = 10;
 
 export default function VouchersPage() {
   return (
@@ -29,10 +33,21 @@ function VouchersView() {
   const [kind, setKind] = useState('');
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [now] = useState(() => Date.now());
   const list = usePolled(user?.companyId ?? 'company', () => listBatches(), 60_000);
+  const companyName = useCompanyName(user?.companyId);
+  // A voucher code finds its batch (by name: the lookup does not send the batch's id).
+  const code = useCodeMatch(search);
+  const codeBatch = code?.kind === 'voucher' ? code.voucher.batch_name : null;
   const all = list.data?.data ?? [];
   const term = search.trim().toLowerCase();
-  const rows = all.filter((b) => (!kind || b.kind === kind) && (!term || [b.name, b.customer?.name].some((v) => (v ?? '').toLowerCase().includes(term))));
+  const rows = all.filter(
+    (b) => (!kind || b.kind === kind) && (!term || b.name === codeBatch || [b.name, b.customer?.name].some((v) => (v ?? '').toLowerCase().includes(term))),
+  );
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const current = Math.min(page, pages);
+  const shown = rows.slice((current - 1) * PAGE, current * PAGE);
   const t = list.data?.totals;
   const month = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'Africa/Kigali' }).format(new Date()).toUpperCase();
 
@@ -40,7 +55,7 @@ function VouchersView() {
     <>
       <PageHeader
         title="Vouchers"
-        description="Prepaid coupons for institutions and promo vouchers · each code works once, at any station of the company"
+        description={`Prepaid coupons for institutions and promo vouchers · each code works once, at any ${companyName ? `${companyName} station` : 'station of the company'}`}
         actions={
           <>
             <ExportButton
@@ -84,11 +99,11 @@ function VouchersView() {
       </section>
 
       <div role="search" aria-label="Filter batches" className="flex flex-wrap items-center gap-3">
-        <Input aria-label="Search batches" prefix={<Search size={16} aria-hidden className="text-text-muted" />} placeholder="Search batch or customer" value={search} onChange={(e) => setSearch(e.target.value)} allowClear className="w-80" />
-        <Select aria-label="Kind" value={kind} onChange={setKind} className="w-44" options={[{ value: '', label: 'All kinds' }, { value: 'prepaid', label: 'Prepaid' }, { value: 'promo', label: 'Promo' }]} />
+        <Input aria-label="Search batches" prefix={<Search size={16} aria-hidden className="text-text-muted" />} placeholder="Search batch, customer or code" value={search} onChange={(e) => (setSearch(e.target.value), setPage(1))} allowClear className="w-80" />
+        <Select aria-label="Kind" value={kind} onChange={(v) => (setKind(v), setPage(1))} className="w-44" options={[{ value: '', label: 'All kinds' }, { value: 'prepaid', label: 'Prepaid' }, { value: 'promo', label: 'Promo' }]} />
       </div>
 
-      <Panel title="Batches" meta={list.data ? `${rows.length} of ${all.length}` : undefined} padded={false}>
+      <TableCard label="Voucher batches">
         {list.error && !list.data ? (
           <div className="p-5">
             <PanelError message="Vouchers could not be loaded." onRetry={list.reload} />
@@ -102,10 +117,21 @@ function VouchersView() {
             {all.length ? 'No batch matches.' : canManage ? 'No vouchers yet. Create a batch for an institution that pays in advance, or a promotion.' : 'No vouchers yet.'}
           </p>
         ) : (
-          <BatchesTable rows={rows} onOpen={(b) => router.push(`/vouchers/${b.id}`)} />
+          <>
+            <BatchesTable rows={shown} now={now} onOpen={(b) => router.push(`/vouchers/${b.id}`)} />
+            <TableFooter
+              count={shown.length}
+              total={rows.length}
+              of={all.length}
+              noun={['batch', 'batches']}
+              page={current}
+              pageSize={PAGE}
+              onPage={setPage}
+              note="an expired batch can be extended from its page"
+            />
+          </>
         )}
-      </Panel>
-      <p className="m-0 text-12 text-text-muted">An expired batch can be extended from its page; its unused vouchers then work again.</p>
+      </TableCard>
 
       <CreateBatchDrawer
         open={creating}

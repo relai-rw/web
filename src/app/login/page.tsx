@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { LogIn, Mail, Smartphone } from 'lucide-react';
+import { Smartphone } from 'lucide-react';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { PasswordField } from '@/components/auth/PasswordField';
 import { AppLoadingScreen } from '@/components/AppLoadingScreen';
@@ -68,7 +68,6 @@ export default function LoginPage() {
           type="email"
           autoComplete="username"
           inputMode="email"
-          leadingIcon={Mail}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
@@ -89,12 +88,12 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => setForgotOpen(true)}
-            className={cx('cursor-pointer border-0 bg-transparent p-0 text-14 font-medium text-link hover:underline', focusRing)}
+            className={cx('cursor-pointer border-0 bg-transparent p-0 text-14 font-semibold text-link underline underline-offset-2', focusRing)}
           >
             Forgot password?
           </button>
         </div>
-        <Button kind="primary" size="lg" htmlType="submit" loading={loading} icon={LogIn} block>
+        <Button kind="primary" size="lg" htmlType="submit" loading={loading} block>
           Sign in
         </Button>
         <p className="m-0 flex gap-3 rounded-control-lg bg-surface-muted p-4 text-14 leading-snug text-text-secondary">

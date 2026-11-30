@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { PaymentTable, PumpTable, ResolvePanel } from './views';
+import { PaymentTable, PumpTable, ResolvePanel, expectedNote } from './views';
 import type { PumpLine, PumpShifts, Report } from './types';
 
 const line = (over: Partial<PumpLine>): PumpLine => ({
@@ -119,12 +119,23 @@ describe('ResolvePanel', () => {
     expect(onDecide).toHaveBeenCalledWith({ decision: 'explained', note: 'Test pour into the calibration can' });
   });
 
-  it('flags the shift where the gap arose, naming its attendant', async () => {
+  it('flags the shift where the gap arose, naming its attendant in the shift picker', async () => {
     const onDecide = vi.fn().mockResolvedValue(undefined);
     render(<ResolvePanel line={pump2} decisions={[]} shifts={shifts} canDecide onDecide={onDecide} />);
+    // The largest gap is chosen to start with; the button keeps the design's words.
+    expect(screen.getByText(/Flag to Eric Niyonzima · 06:00 · −3.2 L/)).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Note for the record'), 'Please count calibration pours');
-    await userEvent.click(screen.getByRole('button', { name: 'Flag to Eric' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Flag to attendant' }));
     expect(onDecide).toHaveBeenCalledWith({ decision: 'flagged', note: 'Please count calibration pours', shift_id: 'm' });
+  });
+
+  it('puts its two decisions side by side', () => {
+    render(<ResolvePanel line={pump2} decisions={[]} shifts={shifts} canDecide onDecide={vi.fn()} />);
+    const explain = screen.getByRole('button', { name: 'Mark as explained' });
+    const flag = screen.getByRole('button', { name: 'Flag to attendant' });
+    expect(explain.parentElement).toBe(flag.parentElement);
+    expect(explain.parentElement!.className).toContain('flex-wrap');
+    expect(explain.parentElement!.className).not.toContain('flex-col');
   });
 
   it('shows the history and nothing to decide for a pump within tolerance', () => {
@@ -171,11 +182,24 @@ describe('PaymentTable', () => {
     expect(screen.getByText(/6 were paid two ways/)).toBeTruthy();
     expect(screen.getByText('RWF 1,375,273')).toBeTruthy();
     expect(screen.getByText('−RWF 14,428')).toBeTruthy();
+    // The design's words: the amount column and the first line of the working.
+    expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeTruthy();
+    expect(screen.getByText('Metered volume × list price')).toBeTruthy();
   });
 
   it('keeps the plain table for a day without cards or vouchers', () => {
     render(<PaymentTable report={{ ...report([]), paymentBreakdown: [{ method: 'CASH', count: 3, amount: 9000 }] }} />);
     expect(screen.queryByText('In the till')).toBeNull();
     expect(screen.queryByText('Discounts')).toBeNull();
+  });
+});
+
+describe('expectedNote', () => {
+  it('names the discounts taken off expected revenue, as the design words it', () => {
+    const discounts = { total: 16928, card: 14428, promo: 2500, card_sales: 22, promo_sales: 4 };
+    expect(expectedNote({ expectedBasis: 'metered', discounts })).toBe('Metered × list price, less RWF 16,928 discounts');
+    expect(expectedNote({ expectedBasis: 'metered' })).toBe('Metered volume × price in force');
+    expect(expectedNote({ expectedBasis: 'metered', discounts: { ...discounts, total: 0 } })).toBe('Metered volume × price in force');
+    expect(expectedNote({ expectedBasis: 'sales', discounts })).toBe('Recorded sales: meter readings incomplete');
   });
 });

@@ -36,6 +36,18 @@ const head =
   'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-5 last:pr-5';
 const right = 'text-right';
 const cellBase = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
+/** The shift table sits inside the panel's padding, so its edge cells have none. */
+const shiftHead = 'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-0 last:pr-0';
+const shiftCell = 'border-t border-border px-3 py-3 first:pl-0 last:pr-0';
+
+/** The Expected revenue tile's line: how the figure was reached, with the discounts taken off it. */
+export function expectedNote(report: Pick<Report, 'expectedBasis' | 'discounts'>): string {
+  const off = report.discounts?.total ?? 0;
+  if (report.expectedBasis === 'metered') {
+    return off > 0 ? `Metered × list price, less ${rwf(off)} discounts` : 'Metered volume × price in force';
+  }
+  return report.expectedBasis === 'mixed' ? 'Metered where readings are complete' : 'Recorded sales: meter readings incomplete';
+}
 
 /* ---------------------------------------------------------------- By pump */
 
@@ -278,7 +290,7 @@ export function PaymentTable({ report }: { report: Report }) {
               <th scope="col" className={head}>
                 Payment
               </th>
-              {['Payments', 'Amount RWF', 'Share', ...(hasNew ? ['In the till'] : [])].map((h) => (
+              {['Payments', 'Amount', 'Share', ...(hasNew ? ['In the till'] : [])].map((h) => (
                 <th key={h} scope="col" className={cx(head, right)}>
                   {h}
                 </th>
@@ -344,7 +356,7 @@ export function PaymentTable({ report }: { report: Report }) {
         <Panel title="How expected revenue is worked out">
           <dl className="m-0 flex flex-col">
             {[
-              ['Volume × list price', rwf(report.expectedRevenue + d.total)],
+              ['Metered volume × list price', rwf(report.expectedRevenue + d.total)],
               ['Less discounts recorded', `−${rwf(d.total)}`],
               ['Expected revenue', rwf(report.expectedRevenue)],
             ].map(([k, v], i) => (
@@ -394,15 +406,16 @@ export function ShiftPanel({
       ) : !data || data.shifts.length === 0 ? (
         <p className="m-0 px-5 py-8 text-center text-14 text-text-secondary">No shift used {label} that day.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-140 border-collapse">
-            <thead className="bg-surface-muted">
+        // Inset in the panel with a plain head, as the design draws this one.
+        <div className="overflow-x-auto px-5 pt-2 pb-1">
+          <table className="w-full min-w-130 border-collapse">
+            <thead>
               <tr>
-                <th scope="col" className={head}>
+                <th scope="col" className={shiftHead}>
                   Shift
                 </th>
                 {['Metered', 'Recorded', 'Variance'].map((h) => (
-                  <th key={h} scope="col" className={cx(head, right)}>
+                  <th key={h} scope="col" className={cx(shiftHead, right)}>
                     {h}
                   </th>
                 ))}
@@ -413,7 +426,7 @@ export function ShiftPanel({
                 const off = s.volumeDifference !== null && Math.abs(s.volumeDifference) > 0.5;
                 return (
                   <tr key={s.shiftId ?? 'none'}>
-                    <th scope="row" className={cx(cellBase, 'text-left')}>
+                    <th scope="row" className={cx(shiftCell, 'text-left')}>
                       <span className="flex items-center gap-3">
                         <span
                           aria-hidden
@@ -430,22 +443,22 @@ export function ShiftPanel({
                           <span className="text-14 font-semibold text-text">
                             {s.attendant?.name ?? 'No shift recorded'}
                           </span>
-                          <span className="text-12 text-text-muted">
+                          <span className="font-mono text-12 font-normal text-text-muted">
                             {s.startedAt ? clock(s.startedAt) : '—'} to{' '}
                             {s.shiftOpen ? 'now' : s.endedAt ? clock(s.endedAt) : '—'}
                           </span>
                         </span>
                       </span>
                     </th>
-                    <td className={cx(cellBase, right, 'font-mono text-13 text-text')}>
+                    <td className={cx(shiftCell, right, 'font-mono text-13 text-text')}>
                       {s.meteredQuantity === null ? 'No reading' : formatMeter(s.meteredQuantity, data.unit)}
                     </td>
-                    <td className={cx(cellBase, right, 'font-mono text-13 text-text')}>
+                    <td className={cx(shiftCell, right, 'font-mono text-13 text-text')}>
                       {formatMeter(s.recordedQuantity, data.unit)}
                     </td>
                     <td
                       className={cx(
-                        cellBase,
+                        shiftCell,
                         right,
                         'font-mono text-13 font-semibold',
                         off ? 'text-danger' : s.volumeDifference === null ? 'text-text' : 'text-success',
@@ -560,7 +573,7 @@ export function ResolvePanel({
                 id="decision-note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                autoSize={{ minRows: 3, maxRows: 6 }}
+                autoSize={{ minRows: 2, maxRows: 6 }}
                 maxLength={1000}
                 placeholder="What happened, in a sentence or two"
                 status={problem ? 'error' : undefined}
@@ -573,20 +586,22 @@ export function ResolvePanel({
               {flaggable.length > 1 ? (
                 <Select
                   aria-label="Shift to flag"
+                  className="mt-1"
                   value={chosen?.shiftId ?? undefined}
                   onChange={setShiftId}
                   options={flaggable.map((s) => ({
                     value: s.shiftId!,
-                    label: `${s.attendant!.name ?? 'Attendant'} · ${s.startedAt ? clock(s.startedAt) : ''}${s.volumeDifference ? ` · ${signed(s.volumeDifference, shifts!.unit)}` : ''}`,
+                    label: `Flag to ${s.attendant!.name ?? 'attendant'} · ${s.startedAt ? clock(s.startedAt) : ''}${s.volumeDifference ? ` · ${signed(s.volumeDifference, shifts!.unit)}` : ''}`,
                   }))}
                 />
               ) : null}
-              <div className="mt-2 flex flex-col gap-2.5">
+              {/* Side by side, as designed; the shift picker above says whose shift is flagged. */}
+              <div className="mt-2 flex flex-wrap gap-2.5">
                 <Button
                   kind="primary"
                   htmlType="submit"
                   icon={Check}
-                  block
+                  className="flex-1"
                   loading={busy === 'explained'}
                   disabled={busy !== null}
                 >
@@ -594,12 +609,12 @@ export function ResolvePanel({
                 </Button>
                 <Button
                   icon={Flag}
-                  block
                   onClick={() => submit('flagged')}
                   loading={busy === 'flagged'}
                   disabled={busy !== null || !chosen}
+                  title={chosen?.attendant?.name ? `Flag ${chosen.attendant.name}'s shift` : undefined}
                 >
-                  {chosen?.attendant?.name ? `Flag to ${chosen.attendant.name.split(' ')[0]}` : 'Flag to attendant'}
+                  Flag to attendant
                 </Button>
               </div>
             </form>
