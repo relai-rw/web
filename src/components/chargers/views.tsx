@@ -18,12 +18,13 @@ import {
   Power,
   RotateCcw,
   ScrollText,
+  ShieldAlert,
   SlidersHorizontal,
   Trash2,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { Banner, Button, RowMenu, SidePanel, StatusChip, TextField, focusRing, type RowMenuItem } from '@/components/ui';
+import { Banner, Button, RowMenu, SidePanel, StatusChip, TextField, Toggle, focusRing, type RowMenuItem } from '@/components/ui';
 import { PanelError, PanelSkeleton } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import type { Point } from '@/components/pumps/data';
@@ -55,6 +56,7 @@ import {
   renameChargePoint,
   replyOutcome,
   retireChargePoint,
+  setAllowNoPassword,
   rotatePassword,
   sendCommand,
   statusOf,
@@ -142,6 +144,11 @@ export function ChargerCard({
       {live && cp.connected && whole ? (
         <StatusChip tone={whole.tone} icon={whole.icon} className="self-start">
           {`Whole charger: ${whole.label}`}
+        </StatusChip>
+      ) : null}
+      {live && cp.allow_no_password ? (
+        <StatusChip tone="warning" icon={ShieldAlert} className="self-start">
+          No password needed (testing)
         </StatusChip>
       ) : null}
       <dl className="m-0 grid grid-cols-2 gap-3">
@@ -839,6 +846,19 @@ export function ChargerPanel({
     }
   };
 
+  const openAuth = async (allow: boolean) => {
+    setManageError(null);
+    setBusy('auth');
+    try {
+      await setAllowNoPassword(charger.id, allow);
+      onChanged();
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'The setting could not be saved.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const rename = async (e: FormEvent) => {
     e.preventDefault();
     const v = name.trim();
@@ -1049,6 +1069,23 @@ export function ChargerPanel({
                 Save name
               </Button>
             </form>
+            <div className="flex flex-col gap-2">
+              <Toggle
+                label="Allow connecting without a password (testing only)"
+                checked={Boolean(charger.allow_no_password)}
+                loading={busy === 'auth'}
+                disabled={busy !== null && busy !== 'auth'}
+                onChange={(on) => void openAuth(on)}
+              />
+              <p className="m-0 text-13 text-text-secondary">
+                For browser simulators such as devtest.run, which cannot send a password. A charger that sends a wrong password is still refused.
+              </p>
+              {charger.allow_no_password ? (
+                <Banner tone="warning" icon={ShieldAlert} title="Anyone who knows this charge point ID can connect as this charger">
+                  {`Use it only with a test charger, and turn it off when you are done. Turning it off disconnects a charger that got in without a password.`}
+                </Banner>
+              ) : null}
+            </div>
             {manageError ? <Banner tone="danger" title={manageError} /> : null}
             {connection ? (
               <div ref={connectionRef} tabIndex={-1} className="flex flex-col gap-4 rounded-control border border-border p-4 outline-none">

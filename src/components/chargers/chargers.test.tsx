@@ -505,6 +505,24 @@ describe('the charger panel', () => {
     expect(screen.getByText('This password is shown once. Copy it into the charger’s settings now.')).toBeTruthy();
   });
 
+  it('opens a charger to connecting without a password for testing, with a warning', async () => {
+    get.mockResolvedValue({ data: [] });
+    patch.mockResolvedValue({ data: charger({ allow_no_password: true }) });
+    const onChanged = vi.fn();
+    panel({}, { onChanged });
+    expect(screen.queryByText('Anyone who knows this charge point ID can connect as this charger')).toBeNull();
+    await userEvent.click(screen.getByRole('switch', { name: 'Allow connecting without a password (testing only)' }));
+    expect(patch).toHaveBeenCalledWith('/charge-points/cp1', { allow_no_password: true });
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('warns while a charger may connect without a password', () => {
+    get.mockResolvedValue({ data: [] });
+    panel({ allow_no_password: true });
+    expect(screen.getByText('Anyone who knows this charge point ID can connect as this charger')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Allow connecting without a password (testing only)' })).toHaveProperty('ariaChecked', 'true');
+  });
+
   it('renames, and retires after asking', async () => {
     get.mockResolvedValue({ data: [] });
     patch.mockResolvedValue({ data: charger({ name: 'Charger A' }) });
