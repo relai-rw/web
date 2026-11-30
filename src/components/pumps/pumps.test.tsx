@@ -131,6 +131,18 @@ describe('adding a pump or charger', () => {
     expect(await options()).toEqual(['Gasoline and diesel', 'Gasoline', 'Diesel', 'EV · DC fast', 'EV · DC ultra']);
   });
 
+  it('points a charger that connects to Relai to Connect a charger', async () => {
+    get.mockResolvedValue({ data: { nextNumber: 6 } });
+    const onConnectCharger = vi.fn();
+    render(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={vi.fn()} onConnectCharger={onConnectCharger} />);
+    expect(screen.queryByText('Does this charger connect to Relai?')).toBeNull();
+    await options();
+    await userEvent.click(screen.getByTitle('EV · DC ultra'));
+    expect(screen.getByText('Does this charger connect to Relai?')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Connect a charger' }));
+    expect(onConnectCharger).toHaveBeenCalled();
+  });
+
   it('keeps an AC charger’s own product when editing it, but not as a choice', async () => {
     const onChange = vi.fn();
     render(<PumpProductField id="ps" value={['EV_AC']} onChange={onChange} current={{ product_type: 'EV_AC' }} />);

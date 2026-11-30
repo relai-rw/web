@@ -31,6 +31,12 @@ export interface Point {
   last_reading: number | null;
   price_per_unit: number | null;
   maintenance: Maintenance | null;
+  /** The OCPP charger this connector belongs to; null for a pump or a charger set up by hand. Absent on older responses. */
+  charge_point_id?: string | null;
+  /** Its connector number on that charger: 1, 2. */
+  ocpp_connector_id?: number | null;
+  /** What the charger last reported for it: "Charging", "Faulted". */
+  ocpp_status?: string | null;
 }
 
 export interface PumpSeries {
