@@ -9,7 +9,14 @@ import ExportButton from '@/components/ExportButton';
 import { Banner, Button, KpiTile, PageHeader, Panel } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
-import { AttendantTable, PaymentTable, PumpTable, ResolvePanel, ShiftPanel } from '@/components/reconciliation/views';
+import {
+  AttendantTable,
+  PaymentTable,
+  PumpTable,
+  ResolvePanel,
+  ShiftPanel,
+  expectedNote,
+} from '@/components/reconciliation/views';
 import {
   decide,
   generateReport,
@@ -72,6 +79,7 @@ function ReconciliationView() {
   const [selected, setSelected] = useState<string | null>(null);
   const [shifts, setShifts] = useState<{ key: string; data: PumpShifts | null; error: string | null } | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [tab, setTab] = useState<'pump' | 'attendant' | 'payment'>('pump');
 
   // With no date asked for, open the latest report there is.
   useEffect(() => {
@@ -284,15 +292,7 @@ function ReconciliationView() {
               icon={Gauge}
               prefix="RWF"
               value={num(report.expectedRevenue)}
-              delta={{
-                text:
-                  report.expectedBasis === 'metered'
-                    ? 'Metered volume × price in force'
-                    : report.expectedBasis === 'mixed'
-                      ? 'Metered where readings are complete'
-                      : 'Recorded sales: meter readings incomplete',
-                direction: 'flat',
-              }}
+              delta={{ text: expectedNote(report), direction: 'flat' }}
             />
             <KpiTile
               label="Recorded revenue"
@@ -332,6 +332,8 @@ function ReconciliationView() {
 
           <Tabs
             className="[&_.ant-tabs-nav]:mb-6! [&_.ant-tabs-tab-active]:font-semibold"
+            activeKey={tab}
+            onChange={(k) => setTab(k as typeof tab)}
             items={[
               {
                 key: 'pump',
@@ -343,7 +345,8 @@ function ReconciliationView() {
             ]}
           />
 
-          {line ? (
+          {/* The pump's shifts and the decision on it belong to the By pump view, as designed. */}
+          {line && tab === 'pump' ? (
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
               <ShiftPanel
                 line={line}

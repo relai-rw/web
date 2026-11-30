@@ -2,8 +2,10 @@
 
 import React from 'react';
 import { Dropdown } from 'antd';
-import { Download, FileSpreadsheet, FileText, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Download, FileSpreadsheet, FileText, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { focusRing } from '@/components/ui/focus';
+import { cx } from '@/lib/cx';
 import { themedColors } from '@/theme/tokens';
 
 /**
@@ -122,9 +124,21 @@ interface ExportButtonProps {
   icon?: LucideIcon;
   /** Makes the PDF itself, for a document with its own layout (a statement), instead of the generic table. */
   onPdf?: () => void;
+  /** link: the "Export →" text link a panel head uses, as on Prices. The page head keeps the outlined button. */
+  look?: 'button' | 'link';
 }
 
-export default function ExportButton({ data, columns, filename, label = 'Export', title, load, icon = Download, onPdf }: ExportButtonProps) {
+export default function ExportButton({
+  data,
+  columns,
+  filename,
+  label = 'Export',
+  title,
+  load,
+  icon = Download,
+  onPdf,
+  look = 'button',
+}: ExportButtonProps) {
   const file = async (): Promise<ExportFile> => ({ data: load ? await load() : data, columns, filename, title });
 
   const items = [
@@ -144,7 +158,20 @@ export default function ExportButton({ data, columns, filename, label = 'Export'
 
   return (
     <Dropdown menu={{ items }} trigger={['click']}>
-      <Button icon={icon}>{label}</Button>
+      {look === 'link' ? (
+        <button
+          type="button"
+          className={cx(
+            'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-badge border-0 bg-transparent p-0 text-13 font-medium text-link hover:underline',
+            focusRing,
+          )}
+        >
+          {label}
+          <ArrowRight size={14} aria-hidden />
+        </button>
+      ) : (
+        <Button icon={icon}>{label}</Button>
+      )}
     </Dropdown>
   );
 }

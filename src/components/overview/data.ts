@@ -83,7 +83,10 @@ export interface RecentSale {
   unit: string;
   product_type: string;
   total_amount: number;
-  payment_method: 'CASH' | 'MOMO' | 'CARD';
+  /** CASH, MOMO or CARD, or ACCOUNT (a prepaid balance) and VOUCHER, with the rest in other_method. */
+  payment_method: string;
+  other_amount?: number | null;
+  other_method?: string | null;
   sale_status: 'pending' | 'locked' | 'voided';
   users?: { name?: string | null } | null;
   pumps?: { pump_number?: number; product_type?: string } | null;

@@ -33,7 +33,7 @@ export default function AttendantsPage() {
 function AttendantsView() {
   const router = useRouter();
   const params = useSearchParams();
-  const { currentStation } = useStationStore();
+  const { currentStation, stations } = useStationStore();
   const role = useAuthStore((s) => s.user?.role);
   const canManage = role === 'ADMIN' || role === 'MANAGER' || role === 'SUPERADMIN';
   const stationId = currentStation?.id ?? null;
@@ -146,10 +146,16 @@ function AttendantsView() {
       <AddAttendantDrawer
         open={adding}
         station={{ id: currentStation.id, name: currentStation.name, companyId: currentStation.companyId }}
+        // A company admin picks any of the company's stations; a manager adds to their own.
+        stations={role === 'ADMIN' || role === 'SUPERADMIN' ? stations : undefined}
         onClose={() => setAdding(false)}
-        onDone={(name) => {
+        onDone={(name, at) => {
           setAdding(false);
-          changed(`${name} is added. Give them their PIN in person.`);
+          changed(
+            at.id === currentStation.id
+              ? `${name} is added. Give them their PIN in person.`
+              : `${name} is added at ${at.name}. Give them their PIN in person.`,
+          );
         }}
       />
       <AttendantDrawer

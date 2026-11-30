@@ -134,6 +134,11 @@ describe('StatusChip, Tag and Avatar', () => {
   ])('initialsOf(%j) is %j', (name, expected) => {
     expect(initialsOf(name)).toBe(expected);
   });
+
+  it('keeps a middle name when asked for three letters', () => {
+    expect(initialsOf('Jean Paul Habimana', 3)).toBe('JPH');
+    expect(initialsOf('Aline Uwase', 3)).toBe('AU');
+  });
 });
 
 describe('Banner', () => {

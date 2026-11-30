@@ -150,7 +150,7 @@ export function PointCard({
   return (
     <article
       aria-label={label}
-      className="flex min-w-0 flex-col gap-4.5 rounded-card border border-border bg-surface p-5"
+      className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-5"
     >
       <div className="flex items-center justify-between gap-3">
         {/* The name stays whole; a dual pump's two tags drop under it when the card is narrow. */}
@@ -162,7 +162,7 @@ export function PointCard({
           {s.label}
         </StatusChip>
       </div>
-      <p className="m-0 -mt-2.5 truncate text-13 text-text-muted">{pointMeta(point, prices)}</p>
+      <p className="m-0 mt-0.5 truncate text-13 text-text-muted">{pointMeta(point, prices)}</p>
       <div className="flex flex-col gap-1.5">
         <span className="type-overline text-text-muted">
           {point.kind === 'charger' ? 'Delivered today' : 'Dispensed today'}
@@ -204,7 +204,8 @@ export function PointCard({
             type="button"
             aria-label={`More for ${label}`}
             className={cx(
-              'inline-flex size-7 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-text-muted hover:bg-surface-muted hover:text-text',
+              // Overhangs the link's line rather than heightening it, as in the design.
+              '-my-1.25 inline-flex size-7 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-text-muted hover:bg-surface-muted hover:text-text',
               focusRing,
             )}
           >

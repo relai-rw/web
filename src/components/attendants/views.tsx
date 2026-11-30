@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Drawer, Segmented } from 'antd';
+import { Drawer, Segmented, Select } from 'antd';
 import {
   CircleCheck,
   CircleDashed,
@@ -35,12 +35,11 @@ const STATUS: Record<RosterRow['status'], { label: string; tone: StatusTone; ico
 const day = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'Africa/Kigali' }).format(new Date(iso));
 
-/** "Pump 1, 2", "Chargers 4, 5", or both. */
+/** "Pump 1, 2", "Charger 4, 5", or both, worded as the design words them. */
 export function pointsLabel(points: Array<{ number: number; productType: string }>): string {
   const pumps = points.filter((p) => !isEvProductType(p.productType)).map((p) => p.number);
   const chargers = points.filter((p) => isEvProductType(p.productType)).map((p) => p.number);
-  const part = (word: string, nums: number[]) =>
-    nums.length ? `${word}${nums.length > 1 ? 's' : ''} ${nums.join(', ')}` : null;
+  const part = (word: string, nums: number[]) => (nums.length ? `${word} ${nums.join(', ')}` : null);
   return [part('Pump', pumps), part('Charger', chargers)].filter(Boolean).join(' · ');
 }
 
@@ -137,7 +136,7 @@ export function RosterTable({
                       aria-hidden
                       className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-12 font-semibold text-text-secondary"
                     >
-                      {initialsOf(r.name)}
+                      {initialsOf(r.name, 3)}
                     </span>
                     <span className="flex flex-col gap-0.5">
                       <span className="text-14 font-semibold text-text">{r.name}</span>
@@ -190,17 +189,29 @@ export function RosterTable({
 
 /* ---------------------------------------------------------------- Add attendant */
 
+type StationChoice = { id: string; name: string; companyId: string };
+
 export function AddAttendantDrawer({
   open,
   station,
+  stations,
   onClose,
   onDone,
 }: {
   open: boolean;
-  station: { id: string; name: string; companyId: string };
+  /** The station in the sidebar, chosen to start with. */
+  station: StationChoice;
+  /**
+   * The stations a company admin can add to, picked in the Station field as designed.
+   * Left out for a station manager, whose own station is fixed.
+   */
+  stations?: StationChoice[];
   onClose: () => void;
-  onDone: (name: string) => void;
+  onDone: (name: string, station: StationChoice) => void;
 }) {
+  const choices = (stations ?? []).filter((s) => s.companyId === station.companyId);
+  const [stationId, setStationId] = useState(station.id);
+  const target = choices.find((s) => s.id === stationId) ?? station;
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
@@ -214,7 +225,14 @@ export function AddAttendantDrawer({
     setPin('');
     setErrors({});
     setFailure('');
+    setStationId(station.id);
   };
+  // A new sidebar station is the one to start with next time.
+  const [lastStation, setLastStation] = useState(station.id);
+  if (station.id !== lastStation) {
+    setLastStation(station.id);
+    setStationId(station.id);
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -232,12 +250,12 @@ export function AddAttendantDrawer({
         name: name.trim(),
         phone: normalizeRwandaPhone(phone),
         pin,
-        company_id: station.companyId,
-        station_id: station.id,
+        company_id: target.companyId,
+        station_id: target.id,
       });
       const added = name.trim();
       reset();
-      onDone(added);
+      onDone(added, target);
     } catch (err) {
       setFailure(err instanceof Error ? err.message : 'The attendant could not be added.');
     } finally {
@@ -267,7 +285,7 @@ export function AddAttendantDrawer({
     >
       <form id="add-attendant" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
         <p className="m-0 -mt-1 text-14 text-text-secondary">
-          They sign in on the Relai app with this phone number and PIN. {station.name} only.
+          They sign in on the Relai app with this phone number and PIN. {target.name} only.
         </p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <TextField
@@ -299,12 +317,30 @@ export function AddAttendantDrawer({
           mono
           autoComplete="new-password"
         />
-        <TextField
-          label="Station"
-          value={station.name}
-          readOnly
-          hint="Station managers can only add attendants to their own station"
-        />
+        {choices.length > 1 ? (
+          <div className="flex flex-col gap-2">
+            <label htmlFor="add-attendant-station" className="text-13 font-medium text-text-secondary">
+              Station
+            </label>
+            <Select
+              id="add-attendant-station"
+              value={target.id}
+              onChange={setStationId}
+              aria-describedby="add-attendant-station-hint"
+              options={choices.map((s) => ({ value: s.id, label: s.name }))}
+            />
+            <p id="add-attendant-station-hint" className="m-0 text-12 text-text-muted">
+              Station managers can only add attendants to their own station
+            </p>
+          </div>
+        ) : (
+          <TextField
+            label="Station"
+            value={station.name}
+            readOnly
+            hint="Station managers can only add attendants to their own station"
+          />
+        )}
         <Banner tone="info" icon={ShieldCheck} title="Five wrong PINs lock the account">
           A manager can unlock it and set a new PIN from this page.
         </Banner>
