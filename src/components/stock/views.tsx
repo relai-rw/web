@@ -561,13 +561,13 @@ export function EntriesTable({
               <tr key={r.id}>
                 <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{stamp(r.occurred_at)}</td>
                 <td className={cell}>
-                  <span className="inline-flex items-center gap-2 text-14 whitespace-nowrap text-text">
+                  <span className="flex items-center gap-2 text-14 whitespace-nowrap text-text">
                     <ProductDot product={r.product} />
                     {stockName(r.product)}
                   </span>
                 </td>
                 <td className={cell}>
-                  <span className="inline-flex items-center gap-1.5 text-14 whitespace-nowrap text-text">
+                  <span className="flex items-center gap-1.5 text-14 whitespace-nowrap text-text">
                     <k.icon size={14} aria-hidden className="shrink-0 text-text-muted" />
                     {k.label}
                   </span>
@@ -590,7 +590,7 @@ export function EntriesTable({
                 </td>
                 <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{r.recorded_by?.name ?? none}</td>
                 {canRemove ? (
-                  <td className={cx(cell, 'w-10 py-2 text-right')}>
+                  <td className={cx(cell, 'w-10 py-1.5 text-right')}>
                     <button
                       type="button"
                       aria-label={`Remove the ${k.label.toLowerCase()} on ${stamp(r.occurred_at)}`}

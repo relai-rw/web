@@ -255,8 +255,8 @@ function CustomerView() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <Panel title="Discount" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined}>
-            <dl className="m-0 flex flex-col">
+          <Panel title="Discount" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
+            <dl className="m-0 flex flex-col px-5 py-1.5">
               {discountProducts(c.discounts).map((p, i) => {
                 const d = c.discounts.find((x) => x.product_type === p);
                 return (
@@ -270,8 +270,8 @@ function CustomerView() {
               })}
             </dl>
           </Panel>
-          <Panel title="Balance alerts" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined}>
-            <dl className="m-0 flex flex-col">
+          <Panel title="Balance alerts" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
+            <dl className="m-0 flex flex-col px-5 py-1.5">
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-14 text-text-secondary">Alert managers below</dt>
                 <dd className={`m-0 text-right font-medium ${alert != null ? 'font-mono text-13 text-text' : 'text-14 text-text-muted'}`}>
@@ -286,8 +286,8 @@ function CustomerView() {
               </div>
             </dl>
           </Panel>
-          <Panel title="Details" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined}>
-            <dl className="m-0 flex flex-col">
+          <Panel title="Details" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
+            <dl className="m-0 flex flex-col px-5 py-1.5">
               {[
                 ['Contact', c.contact_name ?? '—', false],
                 ['Phone', c.phone ?? '—', true],

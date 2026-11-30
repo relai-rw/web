@@ -141,12 +141,13 @@ function gradientRect(doc: Pdf, x: number, y: number, w: number, h: number, r: n
     const t = (i + 0.5) / BANDS;
     doc.setFillColor(...(a.map((v, k) => Math.round(v + (b[k]! - v) * t)) as [number, number, number]));
     // Each band runs at 45° from the bottom edge up to the top, further right as the colour moves on.
+    // It is drawn twice as wide as its step, so the next band covers the seam between them.
     const c = i * step;
     doc.lines(
       [
-        [step + 0.05, 0],
+        [step * 2, 0],
         [-h, -h],
-        [-(step + 0.05), 0],
+        [-step * 2, 0],
       ],
       x + c,
       y + h,
@@ -412,7 +413,7 @@ export async function printStatement(s: PrintableStatement): Promise<void> {
   autoTable(doc, {
     startY: 37,
     margin: { left: M, right: M },
-    head: [['Date', 'Detail', 'Litres or kWh', 'Discount', 'Amount', 'Balance']],
+    head: [['DATE', 'DETAIL', 'LITRES OR KWH', 'DISCOUNT', 'AMOUNT', 'BALANCE']],
     body: s.rows.map((r) => [r.date, `${r.detail}${r.sub.trim() ? `\n${r.sub}` : ''}`, r.quantity, r.discount, r.amount, r.balance]),
     styles: {
       font: geist ? 'Geist' : 'helvetica',
@@ -422,7 +423,9 @@ export async function printStatement(s: PrintableStatement): Promise<void> {
       lineColor: hex(C.border) as [number, number, number],
       lineWidth: { bottom: 0.2, top: 0, left: 0, right: 0 },
       cellPadding: { top: 2.4, bottom: 2.4, left: 2, right: 2 },
+      fillColor: false,
     },
+    alternateRowStyles: { fillColor: false },
     headStyles: {
       font: geist ? 'GeistMono' : 'courier',
       fontStyle: 'normal',
