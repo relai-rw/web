@@ -121,6 +121,20 @@ describe('panels', () => {
     expect(within(single).getByText('DSL')).toBeTruthy();
   });
 
+  it('keeps each point on one line: name, tags, then status and figure on the right', () => {
+    const pumps: LivePump[] = [
+      { id: 'p1', pump_number: 1, product_type: 'GASOLINE', product_types: ['GASOLINE', 'DIESEL'], unit: 'L', kind: 'pump', status: 'offline', today: { quantity: 382.6, revenue: 0, sales: 0 } },
+      { id: 'c5', pump_number: 5, product_type: 'EV_DC_ULTRA', unit: 'KWH', kind: 'charger', status: 'available', today: { quantity: 64, revenue: 0, sales: 0 } },
+    ];
+    render(<PumpsPanel pumps={pumps} loading={false} error={null} onRetry={vi.fn()} />);
+    const [dual, ultra] = screen.getAllByRole('row').slice(1);
+    // Rows are flex lines, so a dual pump's two tags do not widen a shared column past the card.
+    expect(dual.className).toContain('flex');
+    expect(within(dual).getAllByRole('cell')).toHaveLength(3);
+    expect(within(ultra).getByText('EV ULTRA')).toBeTruthy();
+    expect(ultra.textContent).toContain('64.0 kWh');
+  });
+
   it('names what a dual pump under review sells', () => {
     const s = summary();
     s.items[0] = { ...s.items[0], productType: 'GASOLINE', productTypes: ['GASOLINE', 'DIESEL'] };
@@ -148,6 +162,26 @@ describe('panels', () => {
     // Muted as the design draws it; the word "Voided" carries the meaning, not a strike.
     expect(within(row).getByText('24,495').className).toContain('text-text-muted');
     expect(within(row).getByText('24,495').className).not.toContain('line-through');
+  });
+
+  it('names a balance sale as the Transactions list does, not by its code', () => {
+    const base: RecentSale = {
+      id: 's2',
+      timestamp: '2026-11-21T09:36:00Z',
+      quantity: 25,
+      unit: 'L',
+      product_type: 'DIESEL',
+      total_amount: 40000,
+      payment_method: 'ACCOUNT',
+      sale_status: 'locked',
+      users: { name: 'Aline Uwase' },
+      pumps: { pump_number: 2 },
+    };
+    render(<RecentSalesPanel sales={[base, { ...base, id: 's3', other_amount: 1500, other_method: 'CASH' }]} loading={false} error={null} onRetry={vi.fn()} />);
+    const [, whole, split] = screen.getAllByRole('row');
+    expect(whole.textContent).toContain('Balance');
+    expect(whole.textContent).not.toContain('ACCOUNT');
+    expect(split.textContent).toContain('Balance + Cash');
   });
 
   it('offers a retry instead of an empty list when loading fails', () => {

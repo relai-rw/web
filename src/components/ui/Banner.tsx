@@ -24,7 +24,8 @@ export interface BannerProps {
 
 /**
  * Reports system state. Danger is announced at once (role="alert"); the rest
- * politely (role="status").
+ * politely (role="status"). The icon and the action sit on the title's line, and
+ * the action is underlined, as the design draws them.
  */
 export function Banner({ tone, title, children, icon, action, className }: BannerProps) {
   const t = TONE[tone];
@@ -32,7 +33,7 @@ export function Banner({ tone, title, children, icon, action, className }: Banne
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
-      className={cx('flex items-center gap-3 rounded-control px-4 py-3', t.box, className)}
+      className={cx('flex items-start gap-3 rounded-control px-4 py-3', t.box, className)}
     >
       <Icon size={18} aria-hidden className={cx('shrink-0', t.text)} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -43,7 +44,11 @@ export function Banner({ tone, title, children, icon, action, className }: Banne
         <button
           type="button"
           onClick={action.onClick}
-          className={cx('shrink-0 cursor-pointer rounded-badge border-0 bg-transparent p-0 text-13 font-semibold', t.text, focusRing)}
+          className={cx(
+            'mt-px shrink-0 cursor-pointer rounded-badge border-0 bg-transparent p-0 text-13 font-semibold underline underline-offset-2',
+            t.text,
+            focusRing,
+          )}
         >
           {action.label}
         </button>

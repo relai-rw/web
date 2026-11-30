@@ -168,13 +168,13 @@ export function formatUnitPrice(price: number | undefined | null, unit: ProductU
   return `RWF ${Number(price ?? 0).toLocaleString()}/${unitLabel(unit)}`;
 }
 
-/** The design's three-letter codes, for tags in tables: GAS, DSL, EV DC, EV AC. */
+/** The design's codes, for tags in tables: GAS, DSL, EV DC, EV ULTRA (and EV AC on old sales). */
 const PRODUCT_CODES: Record<ProductType, string> = {
   GASOLINE: 'GAS',
   DIESEL: 'DSL',
   EV_AC: 'EV AC',
   EV_DC_FAST: 'EV DC',
-  EV_DC_ULTRA: 'EV UL',
+  EV_DC_ULTRA: 'EV ULTRA',
 };
 
 /** The design's product names, for legends and lists: "EV · DC fast". */

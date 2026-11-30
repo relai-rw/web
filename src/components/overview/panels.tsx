@@ -7,6 +7,7 @@ import { Button, Panel, StatusChip, Tag, type StatusTone } from '@/components/ui
 import { initialsOf } from '@/components/ui/Avatar';
 import { cx } from '@/lib/cx';
 import { ProductTags } from '@/components/pumps/ProductTags';
+import { payLabel } from '@/components/transactions/pay';
 import {
   formatMeter,
   pointLabel,
@@ -176,11 +177,14 @@ export function ProductMixPanel({ mix, loading, error, onRetry, meta }: { mix?: 
 
 /* ---------------------------------------------------------------- Payments */
 
-const PAY = {
+const PAY: Record<string, { label: string; color: string }> = {
   CASH: { label: 'Cash', color: 'var(--pay-cash)' },
   MOMO: { label: 'MoMo', color: 'var(--pay-momo)' },
   CARD: { label: 'Card', color: 'var(--pay-card)' },
-} as const;
+  ACCOUNT: { label: 'Prepaid balance', color: 'var(--pay-account)' },
+  VOUCHER: { label: 'Voucher', color: 'var(--pay-voucher)' },
+};
+const payOf = (method: string) => PAY[method] ?? { label: method, color: 'var(--text-muted)' };
 
 export function PaymentsPanel({ payments, sales, loading, error, onRetry }: { payments?: Dashboard['payments']; sales?: number; loading: boolean; error: string | null; onRetry: () => void }) {
   const rows = [...(payments ?? [])].sort((a, b) => b.amount - a.amount);
@@ -198,12 +202,12 @@ export function PaymentsPanel({ payments, sales, loading, error, onRetry }: { pa
           {rows.map((r) => (
             <li key={r.method} className="flex flex-col gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="min-w-0 flex-1 text-14 text-text">{PAY[r.method].label}</span>
+                <span className="min-w-0 flex-1 text-14 text-text">{payOf(r.method).label}</span>
                 <span className="font-mono text-13 font-semibold text-text">{rwf(r.amount)}</span>
                 <span className="w-10 text-right font-mono text-13 text-text-muted">{pct(r.amount, total)}%</span>
               </div>
               <div className="h-1.5 rounded-full bg-surface-muted">
-                <div className="h-full rounded-full" style={{ width: `${(r.amount / total) * 100}%`, background: PAY[r.method].color }} />
+                <div className="h-full rounded-full" style={{ width: `${(r.amount / total) * 100}%`, background: payOf(r.method).color }} />
               </div>
             </li>
           ))}
@@ -234,34 +238,40 @@ export function PumpsPanel({ pumps, loading, error, onRetry }: { pumps: LivePump
       ) : list.length === 0 ? (
         <Empty>No pumps or chargers at this station yet.</Empty>
       ) : (
-        <table className="w-full border-collapse">
+        // One line per point, as the design draws it. Names keep one width so the
+        // tags line up; statuses line up on their right edge only, which leaves room
+        // for a dual pump's two tags. Explicit roles keep it a table for assistive
+        // tech once the rows are flex. What does not fit wraps to the right of a second line.
+        <table role="table" className="block w-full">
           <caption className="sr-only">Pumps and chargers now, with what each has dispensed today</caption>
-          <thead className="sr-only">
-            <tr>
-              <th scope="col">Pump or charger</th>
-              <th scope="col">Product</th>
-              <th scope="col">Status</th>
-              <th scope="col">Today</th>
+          <thead role="rowgroup" className="sr-only">
+            <tr role="row">
+              <th role="columnheader" scope="col">Pump or charger</th>
+              <th role="columnheader" scope="col">Product</th>
+              <th role="columnheader" scope="col">Status</th>
+              <th role="columnheader" scope="col">Today</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="flex flex-col">
             {list.map((p, i) => {
               const s = LIVE[p.status];
               const pad = i === 0 ? 'pb-1.75' : i === list.length - 1 ? 'pt-1.75' : 'py-1.75';
               return (
-                <tr key={p.id}>
-                  <th scope="row" className={cx(pad, 'pr-2.5 text-left text-14 font-semibold whitespace-nowrap text-text')}>
+                <tr key={p.id} role="row" className={cx(pad, 'flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1')}>
+                  <th role="rowheader" scope="row" className="min-w-16.5 p-0 text-left text-14 font-semibold whitespace-nowrap text-text">
                     {pointLabel(p.pump_number, p.product_type)}
                   </th>
-                  <td className={cx(pad, 'pr-2.5')}>
-                    <ProductTags types={pumpProducts(p)} />
+                  <td role="cell" className="mr-auto p-0">
+                    <ProductTags types={pumpProducts(p)} size="sm" />
                   </td>
-                  <td className={cx(pad, 'w-full pr-2.5 text-right')}>
+                  <td role="cell" className="p-0">
                     <StatusChip tone={s.tone} icon={s.icon}>
                       {s.label}
                     </StatusChip>
                   </td>
-                  <td className={cx(pad, 'text-right font-mono text-13 whitespace-nowrap text-text-secondary')}>{formatMeter(p.today.quantity, p.unit)}</td>
+                  <td role="cell" className="min-w-15 p-0 text-right font-mono text-13 whitespace-nowrap text-text-secondary">
+                    {formatMeter(p.today.quantity, p.unit)}
+                  </td>
                 </tr>
               );
             })}
@@ -320,7 +330,7 @@ export function RecentSalesPanel({ sales, loading, error, onRetry }: { sales: Re
                     </td>
                     <td className={cx(cell, 'text-right font-mono text-13 whitespace-nowrap text-text')}>{formatMeter(s.quantity, s.unit)}</td>
                     <td className={cx(cell, 'text-right font-mono text-13 font-semibold', voided ? 'text-text-muted' : 'text-text')}>{num(s.total_amount)}</td>
-                    <td className={cx(cell, 'text-14 text-text-secondary')}>{PAY[s.payment_method]?.label ?? s.payment_method}</td>
+                    <td className={cx(cell, 'text-14 whitespace-nowrap text-text-secondary')}>{payLabel(s)}</td>
                     <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{shortName(s.users?.name)}</td>
                     <td className={cell}>
                       <StatusChip tone={SALE[s.sale_status].tone}>{SALE[s.sale_status].label}</StatusChip>

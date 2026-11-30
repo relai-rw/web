@@ -1,5 +1,5 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { StockEntry, StockLevel } from './data';
 
@@ -241,15 +241,39 @@ describe('LevelCard', () => {
   });
 });
 
+/** Types a date and time into a date field as it reads ("5 Jan, 08:30") and commits it. */
+async function typeDate(label: string, text: string) {
+  const input = screen.getByLabelText(label);
+  await userEvent.clear(input);
+  await userEvent.type(input, `${text}{Enter}`);
+}
+
 describe('DeliveryDrawer', () => {
+  // Only the clock is fixed (25 Nov 2026, 12:00 in Kigali), so typed days without a year land in 2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('puts the description in the head, and the quantity beside the time it arrived', () => {
+    render(<DeliveryDrawer stationId="s1" product="DIESEL" onClose={vi.fn()} onDone={vi.fn()} />);
+    const panel = screen.getByRole('dialog', { name: 'Record delivery' });
+    expect(panel.getAttribute('aria-describedby')).toBeTruthy();
+    expect(document.getElementById(panel.getAttribute('aria-describedby')!)?.textContent).toMatch(/^Fuel from a tanker/);
+    expect((screen.getByLabelText('Received at · Kigali time') as HTMLInputElement).value).toBe('25 Nov, 12:00');
+    expect(screen.getByPlaceholderText('For example: short by 40 L against the note')).toBeTruthy();
+    expect(screen.getByText('With the quantity, this gives the cost per litre. Only managers see costs.')).toBeTruthy();
+  });
+
   it('works out the cost per litre as it is typed, and sends the delivery', async () => {
     post.mockResolvedValueOnce({ data: entry() });
     const done = vi.fn();
     render(<DeliveryDrawer stationId="s1" product="DIESEL" onClose={vi.fn()} onDone={done} />);
     await userEvent.type(screen.getByLabelText('Litres received'), '8,000');
     await userEvent.type(screen.getByLabelText('Total cost, RWF · optional'), '9,600,000');
-    expect(screen.getByText('RWF 1,200 per litre')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Date and time received'), { target: { value: '2026-01-05T08:30' } });
+    expect(screen.getByText('RWF 1,200 per litre. Only managers see costs.')).toBeTruthy();
+    await typeDate('Received at · Kigali time', '5 Jan, 08:30');
     await userEvent.type(screen.getByLabelText('Delivery note number · optional'), 'DN-4471');
     await userEvent.click(screen.getByRole('button', { name: 'Record delivery' }));
     expect(post).toHaveBeenCalledWith('/stock/deliveries', {
@@ -268,7 +292,7 @@ describe('DeliveryDrawer', () => {
     await userEvent.click(screen.getByText('Electricity'));
     expect(screen.getByLabelText('kWh bought')).toBeTruthy();
     expect(screen.getByLabelText('Receipt number · optional')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Date and time bought'), { target: { value: '2999-01-01T08:00' } });
+    await typeDate('Bought at · Kigali time', '25 Nov, 12:30');
     await userEvent.click(screen.getByRole('button', { name: 'Record delivery' }));
     expect(screen.getByText('Enter how many kWh were bought.')).toBeTruthy();
     expect(screen.getByText('That time has not come yet. Enter when it was bought.')).toBeTruthy();
@@ -289,12 +313,28 @@ describe('DeliveryDrawer', () => {
 });
 
 describe('CountDrawer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('says a count corrects the level, with an example note for the meter', async () => {
+    render(<CountDrawer stationId="s1" product="ELECTRICITY" onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Record stock count' })).toBeTruthy();
+    expect(screen.getByText('Counting corrects the level')).toBeTruthy();
+    expect(screen.getByLabelText('Measured level, kWh')).toBeTruthy();
+    expect(screen.getByText('Enter 0 if it is empty.')).toBeTruthy();
+    expect(screen.getByPlaceholderText('For example: prepaid meter reading')).toBeTruthy();
+    expect(screen.queryByText(/for EV charging, in kWh/)).toBeNull();
+  });
+
   it('records an empty tank as 0', async () => {
     post.mockResolvedValueOnce({ data: entry({ kind: 'count', quantity: 0 }) });
     const done = vi.fn();
     render(<CountDrawer stationId="s1" product="GASOLINE" onClose={vi.fn()} onDone={done} />);
-    await userEvent.type(screen.getByLabelText('Litres measured'), '0');
-    fireEvent.change(screen.getByLabelText('Date and time measured'), { target: { value: '2026-01-05T07:00' } });
+    await userEvent.type(screen.getByLabelText('Measured level, litres'), '0');
+    await typeDate('Measured at · Kigali time', '5 Jan, 07:00');
     await userEvent.click(screen.getByRole('button', { name: 'Record count' }));
     expect(post).toHaveBeenCalledWith('/stock/counts', {
       station_id: 's1',
@@ -355,14 +395,18 @@ describe('EntriesTable', () => {
     expect(count.textContent).toContain('420.5 kWh');
     expect(count.textContent).toContain('Meter read at closing');
     expect(within(count).getAllByText('—')).toHaveLength(4);
-    expect(screen.queryByRole('button', { name: /Actions for/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove the/ })).toBeNull();
   });
 
-  it('lets a manager remove an entry from its row', async () => {
+  it('lets a manager remove an entry from its row, with the bin at the end of it', async () => {
     const onRemove = vi.fn();
     render(<EntriesTable rows={[entry()]} canRemove onRemove={onRemove} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Actions for the delivery on Tue 24 Nov, 10:15' }));
-    await userEvent.click(await screen.findByText('Remove…'));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the delivery on Tue 24 Nov, 10:15' }));
     expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1' }));
+  });
+
+  it('sets the date in the text face, not the figures’ mono', () => {
+    render(<EntriesTable rows={[entry()]} canRemove={false} onRemove={vi.fn()} />);
+    expect(screen.getByText('Tue 24 Nov, 10:15').className).not.toContain('font-mono');
   });
 });

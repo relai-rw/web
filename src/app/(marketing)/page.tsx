@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 const FACTS = [
   { value: '4', unit: 'taps', label: 'to record a sale on the attendant app' },
   { value: '2', unit: 'min', label: 'until a transaction locks and cannot be edited' },
-  { value: '5', unit: 'products', label: 'on one platform: gasoline, diesel, three EV tiers' },
+  { value: '4', unit: 'products', label: 'on one platform: gasoline, diesel, EV DC fast and EV DC ultra' },
   { value: '7', unit: 'days', label: 'an attendant stays signed in on the phone, offline included' },
 ];
 

@@ -25,6 +25,18 @@ export interface BatchRow extends BatchSummary {
   count: number;
   expires_on: string;
   created_at: string;
+  /**
+   * Who created the batch. The list does not send it yet; the batch itself
+   * sends the user's id. A name is shown when one comes.
+   */
+  created_by?: string | { id: string; name: string | null } | null;
+  created_by_name?: string | null;
+}
+
+/** The creator's name when the API sends one, else null. */
+export function creatorName(b: Pick<BatchRow, 'created_by' | 'created_by_name'>): string | null {
+  if (b.created_by_name) return b.created_by_name;
+  return b.created_by && typeof b.created_by === 'object' ? b.created_by.name : null;
 }
 
 export interface BatchTotals {

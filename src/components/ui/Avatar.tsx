@@ -1,9 +1,14 @@
 import { cx } from '@/lib/cx';
 
-/** First and last name's first letters: "Aline Uwase" is AU, "Jean Paul Habimana" JH. */
-export function initialsOf(name: string): string {
+/**
+ * First and last name's first letters: "Aline Uwase" is AU, "Jean Paul Habimana" JH.
+ * With `max` 3, a longer name keeps its second one too, JPH, as the Attendants table
+ * draws them.
+ */
+export function initialsOf(name: string, max: 2 | 3 = 2): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return '';
+  if (max === 3 && words.length >= 3) return [words[0], words[1], words[words.length - 1]].map((w) => w[0]!.toUpperCase()).join('');
   const ends = words.length === 1 ? [words[0]] : [words[0], words[words.length - 1]];
   return ends.map((w) => w[0]!.toUpperCase()).join('');
 }

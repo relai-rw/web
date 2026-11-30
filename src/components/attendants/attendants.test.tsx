@@ -38,7 +38,7 @@ describe('phone numbers', () => {
 describe('roster labels', () => {
   it('names the points a shift opened', () => {
     expect(pointsLabel([{ number: 1, productType: 'GASOLINE' }, { number: 2, productType: 'DIESEL' }, { number: 4, productType: 'EV_DC_FAST' }])).toBe(
-      'Pumps 1, 2 · Charger 4',
+      'Pump 1, 2 · Charger 4',
     );
   });
 
@@ -60,6 +60,11 @@ describe('roster labels', () => {
 });
 
 describe('RosterTable', () => {
+  it("draws a three-part name's initials in full, as the design does", () => {
+    render(<RosterTable rows={[row({ name: 'Jean Paul Habimana' })]} onOpen={vi.fn()} />);
+    expect(screen.getByText('JPH')).toBeTruthy();
+  });
+
   it('shows a locked PIN as waiting, not as an error', () => {
     render(<RosterTable rows={[row({ status: 'pin_locked', pinLockedAt: '2026-11-21T05:12:00Z' })]} onOpen={vi.fn()} />);
     expect(screen.getByText('PIN locked').closest('span[class*="warning"]')).toBeTruthy();
@@ -106,7 +111,33 @@ describe('AddAttendantDrawer', () => {
       station_id: 's1',
       role: 'attendant',
     });
-    expect(onDone).toHaveBeenCalledWith('Grace Mukeshimana');
+    expect(onDone).toHaveBeenCalledWith('Grace Mukeshimana', station);
+  });
+
+  it("lets a company admin pick another of the company's stations", async () => {
+    post.mockResolvedValueOnce({ data: {} });
+    const onDone = vi.fn();
+    const remera = { id: 's2', name: 'Remera', companyId: 'c1' };
+    const other = { id: 's9', name: 'Elsewhere', companyId: 'c2' };
+    render(<AddAttendantDrawer open station={station} stations={[station, remera, other]} onClose={vi.fn()} onDone={onDone} />);
+    expect(screen.getByText(/Kigali Central only\./)).toBeTruthy();
+    await userEvent.click(screen.getByLabelText('Station'));
+    expect(screen.queryByText('Elsewhere')).toBeNull();
+    await userEvent.click(await screen.findByText('Remera'));
+    expect(screen.getByText(/Remera only\./)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Full name'), 'Grace Mukeshimana');
+    await userEvent.type(screen.getByLabelText('Phone number'), '0784445566');
+    await userEvent.type(screen.getByLabelText('PIN'), '1221');
+    await userEvent.click(screen.getByRole('button', { name: 'Add attendant' }));
+    expect(post).toHaveBeenLastCalledWith('/users', expect.objectContaining({ company_id: 'c1', station_id: 's2' }));
+    expect(onDone).toHaveBeenCalledWith('Grace Mukeshimana', remera);
+  });
+
+  it("keeps a station manager's own station fixed", () => {
+    render(<AddAttendantDrawer open station={station} onClose={vi.fn()} onDone={vi.fn()} />);
+    const field = screen.getByLabelText('Station') as HTMLInputElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe('Kigali Central');
   });
 
   it('hides the PIN until asked', async () => {

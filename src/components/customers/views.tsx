@@ -1,23 +1,27 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { Drawer, Segmented } from 'antd';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Segmented } from 'antd';
 import { Check, Eye, IdCard, Lock, Plus, Printer, QrCode, Wallet } from 'lucide-react';
-import { Banner, Button, RowMenu, StatusChip, Tag, TextField, type StatusTone } from '@/components/ui';
+import { Banner, Button, DateField, RowMenu, SidePanel, StatusChip, Tag, TextField, type StatusTone } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { cx } from '@/lib/cx';
+import api from '@/lib/api';
 import { ymd } from '@/lib/kigali';
 import { num, rwf } from '@/components/overview/panels';
 import { lastSale } from '@/components/pumps/views';
 import { SELLABLE_PRODUCT_TYPES, productCode, productColor, productName, sortProducts } from '@/lib/product-types';
 import {
+  codeFromSearch,
   createCard,
   createCustomer,
   discountWords,
+  lookupCode,
   recordTopUp,
   updateCard,
   updateCustomer,
   type Card,
+  type CodeMatch,
   type Customer,
   type CustomerRow,
   type CustomerState,
@@ -57,9 +61,72 @@ export function parseRwf(raw: string): number | null {
   return digits ? Number(digits) : null;
 }
 
+/** The signed-in company's name, for copy such as "at every City Gas station". Empty until it loads. */
+export function useCompanyName(companyId: string | null | undefined): string {
+  const [name, setName] = useState('');
+  useEffect(() => {
+    if (!companyId) return;
+    let live = true;
+    api
+      .get(`/companies/${companyId}`)
+      .then((r) => live && setName(String((r.data as { name?: string }).name ?? '')))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [companyId]);
+  return name;
+}
+
+/**
+ * When a search term reads as a card or voucher code, whose card or which
+ * voucher it is (GET /codes/:code), once the lookup answers. The list
+ * searches cannot match codes, so this adds the match to them.
+ */
+export function useCodeMatch(term: string): CodeMatch | null {
+  const code = codeFromSearch(term);
+  const [found, setFound] = useState<{ code: string; match: CodeMatch | null } | null>(null);
+  useEffect(() => {
+    if (!code) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      lookupCode(code).then((match) => live && setFound({ code, match }));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [code]);
+  return code && found?.code === code ? found.match : null;
+}
+
+/** A panel's text action without the arrow, as the customer page's panels have it: "Add card", "Edit". */
+export function PanelLink({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx('shrink-0 cursor-pointer rounded-badge border-0 bg-transparent p-0 text-13 font-medium text-link hover:underline', focusRing)}
+    >
+      {label}
+    </button>
+  );
+}
+
 /* ----------------------------------------------------------------- List */
 
-export function CustomersTable({ rows, onOpen, now }: { rows: CustomerRow[]; onOpen: (r: CustomerRow) => void; now: number }) {
+export function CustomersTable({
+  rows,
+  onOpen,
+  now,
+  monthLabel = 'This month',
+}: {
+  rows: CustomerRow[];
+  onOpen: (r: CustomerRow) => void;
+  now: number;
+  /** The month column's heading: "Nov sales". */
+  monthLabel?: string;
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-240 border-collapse">
@@ -69,7 +136,7 @@ export function CustomersTable({ rows, onOpen, now }: { rows: CustomerRow[]; onO
             <th scope="col" className={cx(head, 'text-right')}>Cards</th>
             <th scope="col" className={head}>Discount</th>
             <th scope="col" className={cx(head, 'text-right')}>Balance</th>
-            <th scope="col" className={cx(head, 'text-right')}>This month</th>
+            <th scope="col" className={cx(head, 'text-right')}>{monthLabel}</th>
             <th scope="col" className={head}>Last used</th>
             <th scope="col" className={head}>Status</th>
             <th scope="col" className={cx(head, 'w-12')}>
@@ -103,7 +170,7 @@ export function CustomersTable({ rows, onOpen, now }: { rows: CustomerRow[]; onO
                 <td
                   className={cx(
                     cell,
-                    'text-right font-mono text-13 font-semibold',
+                    'text-right font-mono text-13',
                     r.state === 'empty' ? 'text-danger' : r.state === 'low_balance' ? 'text-warning' : 'text-text',
                   )}
                 >
@@ -132,14 +199,17 @@ export function DiscountGrid({
   value,
   onChange,
   products = DISCOUNT_PRODUCTS,
+  companyName,
 }: {
   value: Record<string, string>;
   onChange: (v: Record<string, string>) => void;
   products?: readonly string[];
+  /** Names the stations in the note: "at every City Gas station". */
+  companyName?: string;
 }) {
   return (
     <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
-      <legend className="mb-2.5 p-0 text-14 font-medium text-text-secondary">Discount per litre or kWh</legend>
+      <legend className="mb-2.5 p-0 text-13 font-medium text-text-secondary">Discount per litre or kWh</legend>
       <div className="flex flex-col rounded-control border border-border bg-surface">
         {products.map((p, i) => (
           <label key={p} className={cx('flex items-center gap-2.5 px-3 py-2', i > 0 && 'border-t border-border')}>
@@ -160,7 +230,9 @@ export function DiscountGrid({
           </label>
         ))}
       </div>
-      <p className="m-0 text-13 text-text-muted">Taken off the pump price on every sale with their card, at every station.</p>
+      <p className="m-0 text-12 text-text-muted">
+        Taken off the pump price on every sale with their card, at every {companyName ? `${companyName} station` : 'station'}.
+      </p>
     </fieldset>
   );
 }
@@ -168,7 +240,17 @@ export function DiscountGrid({
 export const discountsFrom = (grid: Record<string, string>): Discount[] =>
   DISCOUNT_PRODUCTS.map((p) => ({ product_type: p, amount_per_unit: Number(grid[p] || 0) })).filter((d) => d.amount_per_unit > 0);
 
-export function AddCustomerDrawer({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (c: Customer) => void }) {
+export function AddCustomerDrawer({
+  open,
+  onClose,
+  onDone,
+  companyName,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDone: (c: Customer) => void;
+  companyName?: string;
+}) {
   const [kind, setKind] = useState<'company' | 'person'>('company');
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
@@ -218,11 +300,11 @@ export function AddCustomerDrawer({ open, onClose, onDone }: { open: boolean; on
   };
 
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={() => (reset(), onClose())}
-      size={460}
       title="Add customer"
+      description="A company, institution or person. Their cards share one prepaid balance."
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={() => (reset(), onClose())}>
@@ -235,10 +317,9 @@ export function AddCustomerDrawer({ open, onClose, onDone }: { open: boolean; on
       }
     >
       <form id="add-customer" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">A company, institution or person. Their cards share one prepaid balance.</p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <div className="flex flex-col gap-2">
-          <span id="customer-kind" className="text-14 font-medium text-text-secondary">
+          <span id="customer-kind" className="text-13 font-medium text-text-secondary">
             Customer type
           </span>
           <Segmented
@@ -265,11 +346,12 @@ export function AddCustomerDrawer({ open, onClose, onDone }: { open: boolean; on
           inputMode="email"
           autoComplete="off"
         />
-        <DiscountGrid value={grid} onChange={setGrid} />
+        <DiscountGrid value={grid} onChange={setGrid} companyName={companyName} />
         <TextField
           label="Alert managers below, RWF · optional"
           value={alert}
           onChange={(e) => setAlert(e.target.value)}
+          hint="Managers are told when the balance falls below this."
           inputMode="numeric"
           mono
           autoComplete="off"
@@ -278,7 +360,7 @@ export function AddCustomerDrawer({ open, onClose, onDone }: { open: boolean; on
           Record a top-up when the customer pays, then add their cards.
         </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -414,11 +496,11 @@ export function AddCardDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={() => (reset(), onClose())}
-      size={460}
       title="Add card"
+      description={`For ${customer.name}. It pays from their balance${customer.discounts.length ? ` and gets ${discountWords(customer.discounts).split(' · ')[0]} off` : ''}.`}
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={() => (reset(), onClose())}>
@@ -431,9 +513,6 @@ export function AddCardDrawer({
       }
     >
       <form id="add-card" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          For {customer.name}. It pays from their balance{customer.discounts.length ? ` and gets ${discountWords(customer.discounts).split(' · ')[0]} off` : ''}.
-        </p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <CardFace companyName={companyName} customerName={customer.name} plate={plate.trim().toUpperCase() || null} code="Code given on save" />
         <TextField
@@ -459,7 +538,7 @@ export function AddCardDrawer({
           Print the card, or give the customer the code. Lost cards are stopped from this page.
         </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -536,11 +615,11 @@ export function TopUpDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={() => (reset(), onClose())}
-      size={460}
       title="Record top-up"
+      description={`Money ${customer.name} has paid in. It is added to the balance their cards spend.`}
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={() => (reset(), onClose())}>
@@ -553,9 +632,6 @@ export function TopUpDrawer({
       }
     >
       <form id="top-up" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          Money {customer.name} has paid in. It is added to the balance their cards spend.
-        </p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <TextField
           label="Amount, RWF"
@@ -568,7 +644,7 @@ export function TopUpDrawer({
           autoComplete="off"
         />
         <div className="flex flex-col gap-2">
-          <span id="topup-method" className="text-14 font-medium text-text-secondary">
+          <span id="topup-method" className="text-13 font-medium text-text-secondary">
             Received by
           </span>
           <Segmented
@@ -583,9 +659,9 @@ export function TopUpDrawer({
             ]}
           />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 items-start gap-3">
           <TextField label="Reference" value={reference} onChange={(e) => setReference(e.target.value)} hint="From the bank or MoMo receipt" mono />
-          <TextField label="Date received" type="date" value={received} max={today} onChange={(e) => setReceived(e.target.value)} />
+          <DateField label="Date received" value={received} max={today} onChange={(v) => setReceived(v || today)} />
         </div>
         <TextField label="Note · optional" value={note} onChange={(e) => setNote(e.target.value)} />
         <div className="flex flex-col gap-2.5 rounded-card bg-surface-muted p-4">
@@ -606,7 +682,7 @@ export function TopUpDrawer({
           A mistake is corrected with an adjustment and a reason. Both appear on the statement and in the audit log.
         </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -711,11 +787,11 @@ export function EditCustomerDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={onClose}
-      size={460}
       title="Edit customer"
+      description="Their details, discount and balance alert. A new discount applies from the next sale."
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={onClose}>
@@ -748,7 +824,7 @@ export function EditCustomerDrawer({
           </span>
         </label>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -783,11 +859,11 @@ export function StopCardDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={!!card}
       onClose={onClose}
-      size={460}
       title={card ? `Stop card ${card.label}` : 'Stop card'}
+      description="It is refused at the pump at once. Phones without internet stop it at their next sync; a sale made before then is flagged for you."
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={onClose}>
@@ -800,12 +876,8 @@ export function StopCardDrawer({
       }
     >
       <form id="stop-card" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          It is refused at the pump at once. Phones without internet stop it at their next sync; a sale made before then is flagged
-          for you.
-        </p>
         <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} error={error} autoFocus />
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
