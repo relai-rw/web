@@ -24,7 +24,7 @@ export interface SidebarProps {
   stations: SidebarStation[];
   currentStationId?: string | null;
   onStationChange: (id: string) => void;
-  counts: { review?: number; unread?: number };
+  counts: { review?: number; unread?: number; issues?: number };
   onSignOut: () => void;
   /** Called after a link is followed, so the phone drawer can close. */
   onNavigate?: () => void;
