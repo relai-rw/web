@@ -10,8 +10,10 @@ import {
   KeyRound,
   LogOut,
   MessageSquareWarning,
+  PlugZap,
   TrendingDown,
   TriangleAlert,
+  Unplug,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,7 +27,8 @@ export interface NotificationKind {
 
 /**
  * What each notification type the API sends is called on screen. The console
- * receives the first seven and the two invoice types (company admins only);
+ * receives the first seven, the two charger types (from chargers connected over
+ * OCPP) and the two invoice types (company admins only);
  * `reconciliation_flag` goes to attendants. The four upper-case types are from
  * before the API named its own, and only old rows carry them.
  */
@@ -37,6 +40,8 @@ const KINDS: Record<string, NotificationKind> = {
   pump_inactivity: { label: 'Idle pump', icon: Fuel, tone: 'info' },
   pin_reset_request: { label: 'PIN request', icon: KeyRound, tone: 'info' },
   issue_reported: { label: 'Issue reported', icon: MessageSquareWarning, tone: 'warning' },
+  charger_offline: { label: 'Charger offline', icon: Unplug, tone: 'danger' },
+  charger_fault: { label: 'Charger fault', icon: PlugZap, tone: 'danger' },
   invoice_drafted: { label: 'Invoice to check', icon: FileText, tone: 'info' },
   invoice_overdue: { label: 'Invoice overdue', icon: CalendarX2, tone: 'danger' },
   reconciliation_flag: { label: 'Flagged sale', icon: Flag, tone: 'warning' },
@@ -53,6 +58,8 @@ export const kindOf = (type: string | null | undefined): NotificationKind => (ty
 /** The kinds a manager or admin can filter by, in the order they matter. */
 export const FILTER_KINDS = [
   'issue_reported',
+  'charger_offline',
+  'charger_fault',
   'reconciliation_discrepancy',
   'shift_overtime',
   'shift_early_end',

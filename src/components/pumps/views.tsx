@@ -218,7 +218,18 @@ export function PointCard({
 }
 
 /** One banner per point out of service: since when, who, why, and what it means for tonight. */
-export function MaintenanceBanners({ points, now, onLog }: { points: Point[]; now: number; onLog: () => void }) {
+export function MaintenanceBanners({
+  points,
+  now,
+  onLog,
+  labelFor,
+}: {
+  points: Point[];
+  now: number;
+  onLog: () => void;
+  /** A name other than "Charger 7": a connector of a connected charger is "Charger 1 · connector 2". */
+  labelFor?: (p: Point) => string | null;
+}) {
   const out = points.filter((p) => p.maintenance);
   return (
     <>
@@ -227,7 +238,7 @@ export function MaintenanceBanners({ points, now, onLog }: { points: Point[]; no
           key={p.id}
           tone="warning"
           icon={Wrench}
-          title={`${pointLabel(p.pump_number, p.product_type)} has been offline since ${sinceLabel(p.maintenance!.startedAt, now)}`}
+          title={`${labelFor?.(p) ?? pointLabel(p.pump_number, p.product_type)} has been offline since ${sinceLabel(p.maintenance!.startedAt, now)}`}
           action={{ label: 'View maintenance log', onClick: onLog }}
         >
           {`Taken out for maintenance${p.maintenance!.startedBy ? ` by ${p.maintenance!.startedBy}` : ''}: ${p.maintenance!.reason}. It shows as Offline in reconciliation until it is back in service.`}

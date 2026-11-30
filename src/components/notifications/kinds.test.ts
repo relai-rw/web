@@ -8,6 +8,17 @@ describe('notification kinds', () => {
     expect(kindOf('something_new')).toMatchObject({ label: 'Notice', tone: 'neutral' });
   });
 
+  it('names the charger notifications as dangers', () => {
+    expect(kindOf('charger_offline')).toMatchObject({ label: 'Charger offline', tone: 'danger' });
+    expect(kindOf('charger_fault')).toMatchObject({ label: 'Charger fault', tone: 'danger' });
+    expect(FILTER_KINDS).toEqual(
+      expect.arrayContaining([
+        { value: 'charger_offline', label: 'Charger offline' },
+        { value: 'charger_fault', label: 'Charger fault' },
+      ]),
+    );
+  });
+
   it('lets them be filtered', () => {
     expect(FILTER_KINDS.slice(-2)).toEqual([
       { value: 'invoice_drafted', label: 'Invoice to check' },
