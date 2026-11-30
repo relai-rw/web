@@ -365,7 +365,7 @@ export function rraReason(r: Pick<SaleReceipt, 'result_cd' | 'result_msg'>): str
   return code ? `${said} (${code})` : said;
 }
 
-const PAY: Record<string, string> = { CASH: 'Cash', MOMO: 'MoMo', CARD: 'Card', ACCOUNT: 'Balance', VOUCHER: 'Voucher' };
+const PAY: Record<string, string> = { CASH: 'Cash', MOMO: 'MoMo', CARD: 'Card', ACCOUNT: 'Balance', VOUCHER: 'Voucher', INVOICE: 'On account' };
 
 /** "MoMo", or "Balance + Cash" for a sale paid two ways. */
 export function payLabel(method: string | null, other?: string | null): string {

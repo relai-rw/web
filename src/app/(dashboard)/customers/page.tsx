@@ -9,7 +9,8 @@ import { Banner, Button, KpiTile, PageHeader, TableCard, TableFooter } from '@/c
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { listCustomers, discountWords } from '@/components/customers/types';
-import { AddCustomerDrawer, CustomersTable, STATE, useCodeMatch, useCompanyName } from '@/components/customers/views';
+import { billingOf, billingTag } from '@/components/customers/billing';
+import { AddCustomerDrawer, CustomersTable, stateOf, useCodeMatch, useCompanyName } from '@/components/customers/views';
 import { useAuthStore } from '@/store/auth-store';
 
 /** Rows per page. */
@@ -34,6 +35,7 @@ function CustomersView() {
   const canManage = user?.role === 'ADMIN';
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<string>('');
+  const [billing, setBilling] = useState<string>('');
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
@@ -49,7 +51,13 @@ function CustomersView() {
   const rows = all.filter(
     (r) =>
       (!term || r.id === cardOwner || [r.name, r.contact_name, r.phone].some((v) => (v ?? '').toLowerCase().includes(term))) &&
-      (!status || (status === 'low_balance' ? r.state === 'low_balance' || r.state === 'empty' : r.status === status)),
+      (!status ||
+        (status === 'low_balance'
+          ? r.state === 'low_balance' || r.state === 'empty'
+          : status === 'overdue' || status === 'credit_full'
+            ? r.state === status
+            : r.status === status)) &&
+      (!billing || billingOf(r) === billing),
   );
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const current = Math.min(page, pages);
@@ -62,7 +70,7 @@ function CustomersView() {
     <>
       <PageHeader
         title="Customers"
-        description={`Cards, a discount per litre and a prepaid balance · valid at every ${companyName ? `${companyName} station` : 'station of the company'}`}
+        description={`Cards, a discount per litre, and a prepaid balance or an invoice · valid at every ${companyName ? `${companyName} station` : 'station of the company'}`}
         actions={
           <>
             <ExportButton
@@ -74,9 +82,11 @@ function CustomersView() {
                 phone: r.phone ?? '',
                 cards: r.active_cards,
                 discount: discountWords(r.discounts),
+                billing: billingTag(r),
                 balance: r.balance,
+                owed: billingOf(r) === 'invoice' ? (r.owed ?? 0) : '',
                 month: r.month_sales,
-                status: STATE[r.state].label,
+                status: stateOf(r.state).label,
               }))}
               columns={[
                 { header: 'Customer', key: 'name' },
@@ -85,7 +95,9 @@ function CustomersView() {
                 { header: 'Phone', key: 'phone' },
                 { header: 'Active cards', key: 'cards' },
                 { header: 'Discount', key: 'discount' },
+                { header: 'Billing', key: 'billing' },
                 { header: 'Balance (RWF)', key: 'balance' },
+                { header: 'Owed (RWF)', key: 'owed' },
                 { header: 'This month (RWF)', key: 'month' },
                 { header: 'Status', key: 'status' },
               ]}
@@ -136,7 +148,20 @@ function CustomersView() {
             { value: '', label: 'All statuses' },
             { value: 'active', label: 'Active' },
             { value: 'low_balance', label: 'Low or no balance' },
+            { value: 'overdue', label: 'Overdue' },
+            { value: 'credit_full', label: 'Credit limit reached' },
             { value: 'suspended', label: 'Suspended' },
+          ]}
+        />
+        <Select
+          aria-label="Billing"
+          value={billing}
+          onChange={(v) => (setBilling(v), setPage(1))}
+          className="w-44"
+          options={[
+            { value: '', label: 'All billing' },
+            { value: 'prepaid', label: 'Prepaid' },
+            { value: 'invoice', label: 'Invoice' },
           ]}
         />
       </div>
@@ -152,7 +177,7 @@ function CustomersView() {
           </div>
         ) : rows.length === 0 ? (
           <p className="m-0 px-5 py-10 text-center text-14 text-text-secondary">
-            {all.length ? 'No customer matches.' : canManage ? 'No customers yet. Add a company or person who buys fuel on account.' : 'No customers yet.'}
+            {all.length ? 'No customer matches.' : canManage ? 'No customers yet. Add a company or person who buys with a card, prepaid or on invoice.' : 'No customers yet.'}
           </p>
         ) : (
           <>
@@ -168,7 +193,11 @@ function CustomersView() {
         onClose={() => setAdding(false)}
         onDone={(c) => {
           setAdding(false);
-          setNotice(`${c.name} is added. Record a top-up, then issue their cards.`);
+          setNotice(
+            billingOf(c) === 'invoice'
+              ? `${c.name} is added. Issue their cards; their sales go on account.`
+              : `${c.name} is added. Record a top-up, then issue their cards.`,
+          );
           router.push(`/customers/${c.id}`);
         }}
       />

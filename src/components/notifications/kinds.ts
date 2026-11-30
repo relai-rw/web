@@ -1,7 +1,9 @@
 import {
   Bell,
+  CalendarX2,
   CircleCheck,
   Clock3,
+  FileText,
   Flag,
   Fuel,
   Info,
@@ -23,9 +25,9 @@ export interface NotificationKind {
 
 /**
  * What each notification type the API sends is called on screen. The console
- * receives the first seven; `reconciliation_flag` goes to attendants. The four
- * upper-case types are from before the API named its own, and only old rows
- * carry them.
+ * receives the first seven and the two invoice types (company admins only);
+ * `reconciliation_flag` goes to attendants. The four upper-case types are from
+ * before the API named its own, and only old rows carry them.
  */
 const KINDS: Record<string, NotificationKind> = {
   reconciliation_discrepancy: { label: 'Discrepancy', icon: TriangleAlert, tone: 'danger' },
@@ -35,6 +37,8 @@ const KINDS: Record<string, NotificationKind> = {
   pump_inactivity: { label: 'Idle pump', icon: Fuel, tone: 'info' },
   pin_reset_request: { label: 'PIN request', icon: KeyRound, tone: 'info' },
   issue_reported: { label: 'Issue reported', icon: MessageSquareWarning, tone: 'warning' },
+  invoice_drafted: { label: 'Invoice to check', icon: FileText, tone: 'info' },
+  invoice_overdue: { label: 'Invoice overdue', icon: CalendarX2, tone: 'danger' },
   reconciliation_flag: { label: 'Flagged sale', icon: Flag, tone: 'warning' },
   ALERT: { label: 'Alert', icon: TriangleAlert, tone: 'danger' },
   WARNING: { label: 'Warning', icon: TriangleAlert, tone: 'warning' },
@@ -55,6 +59,8 @@ export const FILTER_KINDS = [
   'station_dormant',
   'pump_inactivity',
   'pin_reset_request',
+  'invoice_drafted',
+  'invoice_overdue',
 ].map((value) => ({ value, label: KINDS[value].label }));
 
 /** The round icon badge beside a notification. */

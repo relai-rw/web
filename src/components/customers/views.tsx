@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Segmented } from 'antd';
-import { Check, Eye, IdCard, Lock, Plus, Printer, QrCode, Wallet } from 'lucide-react';
+import { CalendarX2, Check, Eye, Gauge, IdCard, Lock, Plus, Printer, QrCode, ReceiptText, Wallet, type LucideIcon } from 'lucide-react';
 import { Banner, Button, DateField, RowMenu, SidePanel, StatusChip, Tag, TextField, type StatusTone } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { cx } from '@/lib/cx';
@@ -11,6 +11,8 @@ import { ymd } from '@/lib/kigali';
 import { num, rwf } from '@/components/overview/panels';
 import { lastSale } from '@/components/pumps/views';
 import { SELLABLE_PRODUCT_TYPES, productCode, productColor, productName, sortProducts } from '@/lib/product-types';
+import { BillingFields } from './billing-fields';
+import { PERIOD, billingDraftOf, billingOf, billingTag, checkBilling, type BillingDraft, type BillingProblems } from './billing';
 import {
   codeFromSearch,
   createCard,
@@ -32,12 +34,23 @@ import {
 const head = 'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-5 last:pr-5';
 const cell = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
 
-export const STATE: Record<CustomerState, { tone: StatusTone; label: string }> = {
+export const STATE: Record<CustomerState, { tone: StatusTone; label: string; icon?: LucideIcon }> = {
   active: { tone: 'success', label: 'Active' },
   low_balance: { tone: 'warning', label: 'Low balance' },
   empty: { tone: 'danger', label: 'No balance' },
   suspended: { tone: 'neutral', label: 'Suspended' },
+  // Invoice customers: an issued invoice is past due, or what they owe has reached the credit limit.
+  overdue: { tone: 'danger', label: 'Overdue', icon: CalendarX2 },
+  credit_full: { tone: 'warning', label: 'Credit limit reached', icon: Gauge },
 };
+
+/** A state the API may add later reads as Active rather than breaking the row. */
+export const stateOf = (state: string) => STATE[state as CustomerState] ?? STATE.active;
+
+/** The billing marker: the prepaid balance's colour, or the on-account colour for invoice customers. */
+export function BillingTag({ customer }: { customer: Pick<CustomerRow, 'billing' | 'billing_period'> }) {
+  return <Tag color={billingOf(customer) === 'invoice' ? 'var(--chart-6)' : 'var(--pay-account)'}>{billingTag(customer)}</Tag>;
+}
 
 /** Products a discount can be given on, in the order the drawer lists them: what is sold now. */
 export const DISCOUNT_PRODUCTS: readonly string[] = SELLABLE_PRODUCT_TYPES;
@@ -129,13 +142,14 @@ export function CustomersTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-240 border-collapse">
+      <table className="w-full min-w-260 border-collapse">
         <thead className="bg-surface-muted">
           <tr>
             <th scope="col" className={head}>Customer</th>
+            <th scope="col" className={head}>Billing</th>
             <th scope="col" className={cx(head, 'text-right')}>Cards</th>
             <th scope="col" className={head}>Discount</th>
-            <th scope="col" className={cx(head, 'text-right')}>Balance</th>
+            <th scope="col" className={cx(head, 'text-right')}>Balance or owed</th>
             <th scope="col" className={cx(head, 'text-right')}>{monthLabel}</th>
             <th scope="col" className={head}>Last used</th>
             <th scope="col" className={head}>Status</th>
@@ -146,7 +160,8 @@ export function CustomersTable({
         </thead>
         <tbody>
           {rows.map((r) => {
-            const s = STATE[r.state];
+            const s = stateOf(r.state);
+            const invoice = billingOf(r) === 'invoice';
             return (
               <tr key={r.id} onClick={() => onOpen(r)} className="cursor-pointer transition-colors hover:bg-surface-muted">
                 <th scope="row" className={cx(cell, 'text-left font-normal')}>
@@ -165,21 +180,40 @@ export function CustomersTable({
                     </span>
                   </button>
                 </th>
+                <td className={cell}>
+                  <BillingTag customer={r} />
+                </td>
                 <td className={cx(cell, 'text-right font-mono text-13 text-text')}>{r.active_cards}</td>
                 <td className={cx(cell, 'text-14 text-text-secondary')}>{discountWords(r.discounts)}</td>
-                <td
-                  className={cx(
-                    cell,
-                    'text-right font-mono text-13',
-                    r.state === 'empty' ? 'text-danger' : r.state === 'low_balance' ? 'text-warning' : 'text-text',
-                  )}
-                >
-                  {num(r.balance)}
-                </td>
+                {invoice ? (
+                  <td className={cx(cell, 'text-right whitespace-nowrap')}>
+                    <span
+                      className={cx(
+                        'font-mono text-13',
+                        r.state === 'overdue' ? 'text-danger' : r.state === 'credit_full' ? 'text-warning' : 'text-text',
+                      )}
+                    >
+                      {num(r.owed ?? 0)}
+                    </span>
+                    <span className="ml-1.5 text-12 text-text-muted">owed</span>
+                  </td>
+                ) : (
+                  <td
+                    className={cx(
+                      cell,
+                      'text-right font-mono text-13',
+                      r.state === 'empty' ? 'text-danger' : r.state === 'low_balance' ? 'text-warning' : 'text-text',
+                    )}
+                  >
+                    {num(r.balance)}
+                  </td>
+                )}
                 <td className={cx(cell, 'text-right font-mono text-13 text-text')}>{num(r.month_sales)}</td>
                 <td className={cx(cell, 'text-14 whitespace-nowrap text-text-secondary')}>{usedLabel(r.last_used_at, now)}</td>
                 <td className={cell}>
-                  <StatusChip tone={s.tone}>{s.label}</StatusChip>
+                  <StatusChip tone={s.tone} icon={s.icon}>
+                    {s.label}
+                  </StatusChip>
                 </td>
                 <td className={cx(cell, 'text-right')}>
                   <RowMenu label={`Actions for ${r.name}`} items={[{ key: 'open', label: 'Open', icon: Eye, onClick: () => onOpen(r) }]} />
@@ -258,9 +292,12 @@ export function AddCustomerDrawer({
   const [email, setEmail] = useState('');
   const [alert, setAlert] = useState('');
   const [grid, setGrid] = useState<Record<string, string>>({});
+  const [billing, setBilling] = useState<BillingDraft>(() => billingDraftOf());
+  const [billingProblems, setBillingProblems] = useState<BillingProblems>({});
   const [error, setError] = useState<string | undefined>();
   const [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
+  const invoice = billing.billing === 'invoice';
 
   const reset = () => {
     setKind('company');
@@ -270,14 +307,19 @@ export function AddCustomerDrawer({
     setEmail('');
     setAlert('');
     setGrid({});
+    setBilling(billingDraftOf());
+    setBillingProblems({});
     setError(undefined);
     setFailure('');
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim().length < 2) return setError('Enter the customer’s name.');
-    setError(undefined);
+    const terms = checkBilling(billing);
+    setBillingProblems(terms.problems);
+    const nameProblem = name.trim().length < 2 ? 'Enter the customer’s name.' : undefined;
+    setError(nameProblem);
+    if (nameProblem || !terms.body) return;
     setFailure('');
     setSaving(true);
     try {
@@ -287,8 +329,9 @@ export function AddCustomerDrawer({
         contact_name: contact.trim() || null,
         phone: phone.trim() || null,
         email: email.trim() || null,
-        low_balance_alert: parseRwf(alert),
+        low_balance_alert: invoice ? null : parseRwf(alert),
         discounts: discountsFrom(grid),
+        ...terms.body,
       });
       reset();
       onDone(c);
@@ -304,7 +347,11 @@ export function AddCustomerDrawer({
       open={open}
       onClose={() => (reset(), onClose())}
       title="Add customer"
-      description="A company, institution or person. Their cards share one prepaid balance."
+      description={
+        invoice
+          ? 'A company, institution or person. Their cards’ sales go on account, on one invoice.'
+          : 'A company, institution or person. Their cards share one prepaid balance.'
+      }
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={() => (reset(), onClose())}>
@@ -342,23 +389,37 @@ export function AddCustomerDrawer({
           label="Email · optional"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          hint="Statements and low-balance alerts go here"
+          hint={invoice ? 'Invoices are emailed here as PDFs' : 'Statements and low-balance alerts go here'}
           inputMode="email"
           autoComplete="off"
         />
         <DiscountGrid value={grid} onChange={setGrid} companyName={companyName} />
-        <TextField
-          label="Alert managers below, RWF · optional"
-          value={alert}
-          onChange={(e) => setAlert(e.target.value)}
-          hint="Managers are told when the balance falls below this."
-          inputMode="numeric"
-          mono
-          autoComplete="off"
+        <BillingFields
+          idPrefix="add-customer"
+          draft={billing}
+          onChange={(patch) => setBilling((d) => ({ ...d, ...patch }))}
+          problems={billingProblems}
         />
-        <Banner tone="info" icon={Wallet} title="The balance starts at RWF 0">
-          Record a top-up when the customer pays, then add their cards.
-        </Banner>
+        {invoice ? (
+          <Banner tone="info" icon={ReceiptText} title={`Invoiced ${PERIOD[billing.period].label.toLowerCase()}`}>
+            A draft is made at the end of each {PERIOD[billing.period].every}. You check it, then issue it.
+          </Banner>
+        ) : (
+          <>
+            <TextField
+              label="Alert managers below, RWF · optional"
+              value={alert}
+              onChange={(e) => setAlert(e.target.value)}
+              hint="Managers are told when the balance falls below this."
+              inputMode="numeric"
+              mono
+              autoComplete="off"
+            />
+            <Banner tone="info" icon={Wallet} title="The balance starts at RWF 0">
+              Record a top-up when the customer pays, then add their cards.
+            </Banner>
+          </>
+        )}
       </form>
     </SidePanel>
   );
@@ -457,7 +518,7 @@ export function AddCardDrawer({
   onClose,
   onDone,
 }: {
-  customer: Pick<Customer, 'id' | 'name' | 'discounts'>;
+  customer: Pick<Customer, 'id' | 'name' | 'discounts' | 'billing'>;
   open: boolean;
   companyName: string;
   onClose: () => void;
@@ -500,7 +561,7 @@ export function AddCardDrawer({
       open={open}
       onClose={() => (reset(), onClose())}
       title="Add card"
-      description={`For ${customer.name}. It pays from their balance${customer.discounts.length ? ` and gets ${discountWords(customer.discounts).split(' · ')[0]} off` : ''}.`}
+      description={`For ${customer.name}. ${billingOf(customer) === 'invoice' ? 'Its sales go on their account' : 'It pays from their balance'}${customer.discounts.length ? ` and gets ${discountWords(customer.discounts).split(' · ')[0]} off` : ''}.`}
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={() => (reset(), onClose())}>

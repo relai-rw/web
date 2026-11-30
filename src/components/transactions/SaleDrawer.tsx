@@ -46,6 +46,8 @@ export interface Sale {
   tax_type?: string | null;
   tax_rate?: number | string | null;
   vat_amount?: number | string | null;
+  /** A sale on account (INVOICE): the invoice it is on, or null until it is invoiced. */
+  invoice_id?: string | null;
 }
 
 /** The table's status words. */
@@ -216,6 +218,20 @@ export function SaleDrawer({
       : ([
           ['Payment', `${PAY[sale.payment_method] ?? sale.payment_method}${sale.payment_method === 'MOMO' && phone ? ` · ${phone}` : ''}`],
         ] as Array<[string, ReactNode]>)),
+    ...(sale.payment_method === 'INVOICE'
+      ? ([
+          [
+            'Invoice',
+            sale.invoice_id ? (
+              <Link key="inv" href={`/invoices?invoice=${encodeURIComponent(sale.invoice_id)}`} className="text-link no-underline hover:underline">
+                Open the invoice
+              </Link>
+            ) : (
+              'Not invoiced yet'
+            ),
+          ],
+        ] as Array<[string, ReactNode]>)
+      : []),
     ['Attendant', sale.users?.name ?? '—'],
     ...(sale.vehicle_plate && sale.vehicle_plate !== cardPlate
       ? ([['Plate', mono('pl', sale.vehicle_plate)]] as Array<[string, ReactNode]>)
