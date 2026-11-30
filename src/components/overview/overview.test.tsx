@@ -164,6 +164,26 @@ describe('panels', () => {
     expect(within(row).getByText('24,495').className).not.toContain('line-through');
   });
 
+  it('names a balance sale as the Transactions list does, not by its code', () => {
+    const base: RecentSale = {
+      id: 's2',
+      timestamp: '2026-11-21T09:36:00Z',
+      quantity: 25,
+      unit: 'L',
+      product_type: 'DIESEL',
+      total_amount: 40000,
+      payment_method: 'ACCOUNT',
+      sale_status: 'locked',
+      users: { name: 'Aline Uwase' },
+      pumps: { pump_number: 2 },
+    };
+    render(<RecentSalesPanel sales={[base, { ...base, id: 's3', other_amount: 1500, other_method: 'CASH' }]} loading={false} error={null} onRetry={vi.fn()} />);
+    const [, whole, split] = screen.getAllByRole('row');
+    expect(whole.textContent).toContain('Balance');
+    expect(whole.textContent).not.toContain('ACCOUNT');
+    expect(split.textContent).toContain('Balance + Cash');
+  });
+
   it('offers a retry instead of an empty list when loading fails', () => {
     const retry = vi.fn();
     render(<RecentSalesPanel sales={null} loading={false} error="boom" onRetry={retry} />);

@@ -10,6 +10,7 @@ import { rwf } from '@/components/overview/panels';
 import { cx } from '@/lib/cx';
 import { rwfExact, saleTax, taxLabel } from '@/lib/tax';
 import { formatMeter, pointLabel, productName } from '@/lib/product-types';
+import { PAY, PAY_DOT } from './pay';
 
 export interface Sale {
   id: string;
@@ -45,27 +46,6 @@ export interface Sale {
   tax_type?: string | null;
   tax_rate?: number | string | null;
   vat_amount?: number | string | null;
-}
-
-export const PAY: Record<string, string> = {
-  CASH: 'Cash',
-  MOMO: 'MoMo',
-  CARD: 'Card',
-  ACCOUNT: 'Prepaid balance',
-  VOUCHER: 'Voucher',
-};
-const PAY_DOT: Record<string, string> = {
-  CASH: 'bg-pay-cash',
-  MOMO: 'bg-pay-momo',
-  CARD: 'bg-pay-card',
-  ACCOUNT: 'bg-pay-account',
-  VOUCHER: 'bg-pay-voucher',
-};
-
-/** "MoMo", or "Balance + MoMo" for a sale paid two ways. */
-export function payLabel(s: Pick<Sale, 'payment_method' | 'other_amount' | 'other_method'>): string {
-  const main = s.payment_method === 'ACCOUNT' ? 'Balance' : (PAY[s.payment_method] ?? s.payment_method);
-  return s.other_amount && s.other_method ? `${main} + ${PAY[s.other_method] ?? s.other_method}` : main;
 }
 
 /** The table's status words. */

@@ -7,6 +7,7 @@ import { Button, Panel, StatusChip, Tag, type StatusTone } from '@/components/ui
 import { initialsOf } from '@/components/ui/Avatar';
 import { cx } from '@/lib/cx';
 import { ProductTags } from '@/components/pumps/ProductTags';
+import { payLabel } from '@/components/transactions/pay';
 import {
   formatMeter,
   pointLabel,
@@ -176,11 +177,14 @@ export function ProductMixPanel({ mix, loading, error, onRetry, meta }: { mix?: 
 
 /* ---------------------------------------------------------------- Payments */
 
-const PAY = {
+const PAY: Record<string, { label: string; color: string }> = {
   CASH: { label: 'Cash', color: 'var(--pay-cash)' },
   MOMO: { label: 'MoMo', color: 'var(--pay-momo)' },
   CARD: { label: 'Card', color: 'var(--pay-card)' },
-} as const;
+  ACCOUNT: { label: 'Prepaid balance', color: 'var(--pay-account)' },
+  VOUCHER: { label: 'Voucher', color: 'var(--pay-voucher)' },
+};
+const payOf = (method: string) => PAY[method] ?? { label: method, color: 'var(--text-muted)' };
 
 export function PaymentsPanel({ payments, sales, loading, error, onRetry }: { payments?: Dashboard['payments']; sales?: number; loading: boolean; error: string | null; onRetry: () => void }) {
   const rows = [...(payments ?? [])].sort((a, b) => b.amount - a.amount);
@@ -198,12 +202,12 @@ export function PaymentsPanel({ payments, sales, loading, error, onRetry }: { pa
           {rows.map((r) => (
             <li key={r.method} className="flex flex-col gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="min-w-0 flex-1 text-14 text-text">{PAY[r.method].label}</span>
+                <span className="min-w-0 flex-1 text-14 text-text">{payOf(r.method).label}</span>
                 <span className="font-mono text-13 font-semibold text-text">{rwf(r.amount)}</span>
                 <span className="w-10 text-right font-mono text-13 text-text-muted">{pct(r.amount, total)}%</span>
               </div>
               <div className="h-1.5 rounded-full bg-surface-muted">
-                <div className="h-full rounded-full" style={{ width: `${(r.amount / total) * 100}%`, background: PAY[r.method].color }} />
+                <div className="h-full rounded-full" style={{ width: `${(r.amount / total) * 100}%`, background: payOf(r.method).color }} />
               </div>
             </li>
           ))}
@@ -326,7 +330,7 @@ export function RecentSalesPanel({ sales, loading, error, onRetry }: { sales: Re
                     </td>
                     <td className={cx(cell, 'text-right font-mono text-13 whitespace-nowrap text-text')}>{formatMeter(s.quantity, s.unit)}</td>
                     <td className={cx(cell, 'text-right font-mono text-13 font-semibold', voided ? 'text-text-muted' : 'text-text')}>{num(s.total_amount)}</td>
-                    <td className={cx(cell, 'text-14 text-text-secondary')}>{PAY[s.payment_method]?.label ?? s.payment_method}</td>
+                    <td className={cx(cell, 'text-14 whitespace-nowrap text-text-secondary')}>{payLabel(s)}</td>
                     <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{shortName(s.users?.name)}</td>
                     <td className={cell}>
                       <StatusChip tone={SALE[s.sale_status].tone}>{SALE[s.sale_status].label}</StatusChip>
