@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { App, Drawer } from 'antd';
+import { App } from 'antd';
+import { SidePanel } from '@/components/ui/SidePanel';
 import { Banknote, MailPlus, MapPinPlus, Pencil, Trash2, TriangleAlert, Users } from 'lucide-react';
 import { Banner, Button, KpiTile, PageHeader, Panel, StatusChip, TextField, type StatusTone } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
@@ -88,11 +89,11 @@ function InviteDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={onClose}
-      size={460}
       title="Invite an administrator"
+      description="They get an email with a link to set their own password. The link works once and lasts 7 days."
       footer={
         <div className="flex gap-2.5 py-1">
           <Button kind="ghost" onClick={onClose}>
@@ -105,9 +106,6 @@ function InviteDrawer({
       }
     >
       <form id="invite-admin" onSubmit={submit} noValidate className="flex flex-col gap-5">
-        <p className="m-0 text-14 text-text-secondary">
-          They get an email with a link to set their own password. The link works once and lasts 7 days.
-        </p>
         {problem ? <Banner tone="danger" title={problem} /> : null}
         <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         <TextField
@@ -121,7 +119,7 @@ function InviteDrawer({
           They can add stations, managers and attendants, and change prices.
         </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -166,10 +164,9 @@ function DetailsDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={onClose}
-      size={460}
       title="Company details"
       footer={
         <div className="flex gap-2.5 py-1">
@@ -215,7 +212,7 @@ function DetailsDrawer({
           />
         ) : null}
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 

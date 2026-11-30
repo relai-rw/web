@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Drawer, Segmented, Select } from 'antd';
+import { SidePanel } from '@/components/ui/SidePanel';
 import {
   CircleCheck,
   CircleDashed,
@@ -264,14 +265,14 @@ export function AddAttendantDrawer({
   };
 
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={() => {
         reset();
         onClose();
       }}
-      size={460}
       title="Add attendant"
+      description={`They sign in on the Relai app with this phone number and PIN. ${target.name} only.`}
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={() => (reset(), onClose())}>
@@ -284,9 +285,6 @@ export function AddAttendantDrawer({
       }
     >
       <form id="add-attendant" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          They sign in on the Relai app with this phone number and PIN. {target.name} only.
-        </p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <TextField
           label="Full name"
@@ -345,7 +343,7 @@ export function AddAttendantDrawer({
           A manager can unlock it and set a new PIN from this page.
         </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
