@@ -14,30 +14,52 @@ export function PlatformCards() {
         icon={Smartphone}
         title="Attendant app for Android and iOS"
         text="Phone number and PIN sign-in. Sales queue on the device when the internet drops and sync when it is back. Large buttons, sized for gloves and sunlight."
-        picture="The sale screen with Pump 1 chosen, and a note that one sale is waiting to sync"
+        picture="The sale screen: Pump 1, which sells gasoline and diesel, is chosen and asks which fuel, with Gasoline picked. A note says one sale is waiting to sync"
       >
         <div className="grid grid-cols-3 gap-2.5">
           {[
-            { name: 'Pump 1', meta: 'Gasoline', dot: 'bg-product-gasoline', on: true },
-            { name: 'Pump 2', meta: 'Diesel', dot: 'bg-product-diesel', on: false },
-            { name: 'Charger 1', meta: 'EV DC', dot: 'bg-product-ev-dc', on: false },
+            { name: 'Pump 1', meta: 'Gasoline and diesel', dots: ['bg-product-gasoline', 'bg-product-diesel'], on: true },
+            { name: 'Pump 2', meta: 'Diesel', dots: ['bg-product-diesel'], on: false },
+            { name: 'Charger 1', meta: 'EV DC', dots: ['bg-product-ev-dc'], on: false },
           ].map((p) => (
             <div
               key={p.name}
               className={cx('flex flex-col gap-2 rounded-12 bg-surface p-3', p.on ? 'border-2 border-primary' : 'border border-border')}
             >
-              <span className="flex items-center justify-between">
-                <span className={cx('size-2 rounded-full', p.dot)} />
-                {p.on ? (
-                  <span className="inline-flex size-5 items-center justify-center rounded-full bg-primary text-on-primary">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                ) : null}
+              <span className="flex min-h-5 items-center justify-between">
+                <span className="flex gap-1">
+                  {p.dots.map((dot) => (
+                    <span key={dot} className={cx('size-2 shrink-0 rounded-full', dot)} />
+                  ))}
+                </span>
+                {p.on ? <Selected /> : null}
               </span>
               <span className="text-15 font-semibold">{p.name}</span>
               <span className="font-mono text-11 tracking-p50 text-text-muted uppercase">{p.meta}</span>
             </div>
           ))}
+        </div>
+        {/* One pump, more than one fuel: the app asks which, as on the sale screen. */}
+        <div className="flex flex-col gap-2">
+          <span className="text-13 font-medium text-text-secondary">Which fuel?</span>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              { name: 'Gasoline', dot: 'bg-product-gasoline', on: true },
+              { name: 'Diesel', dot: 'bg-product-diesel', on: false },
+            ].map((f) => (
+              <div
+                key={f.name}
+                className={cx(
+                  'flex min-h-11 items-center gap-2 rounded-12 bg-surface px-3',
+                  f.on ? 'border-2 border-primary' : 'border border-border',
+                )}
+              >
+                <span className={cx('size-2 shrink-0 rounded-full', f.dot)} />
+                <span className="flex-1 text-15 font-semibold">{f.name}</span>
+                {f.on ? <Selected /> : null}
+              </div>
+            ))}
+          </div>
         </div>
         <div className="flex items-start gap-3 rounded-control bg-warning-tint px-4 py-3">
           <CloudOff size={16} className="mt-0.5 shrink-0 text-warning" />
@@ -68,7 +90,7 @@ export function PlatformCards() {
       >
         <div className="flex flex-col gap-2.5">
           <Row label="Pump 2 · Diesel" value="−3.2 L · −RWF 9,366" bad />
-          <Row label="Pump 1 · Gasoline" value="−0.4 L" />
+          <Row label="Pump 1 · Gasoline and diesel" value="−0.4 L" />
           <Row label="Charger 1 · EV DC" value="0.0 kWh" />
         </div>
       </Card>
@@ -141,6 +163,15 @@ function Row({ label, value, bad = false }: { label: string; value: string; bad?
         {bad ? <TriangleAlert size={12} /> : <CircleCheck size={12} />}
         {bad ? 'Review' : 'Matched'}
       </span>
+    </span>
+  );
+}
+
+/** The tick on the app's chosen tile. */
+function Selected() {
+  return (
+    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
+      <Check size={12} strokeWidth={3} />
     </span>
   );
 }
