@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Drawer, Segmented } from 'antd';
+import { Segmented } from 'antd';
 import { ClipboardCheck, Trash2, Truck, type LucideIcon } from 'lucide-react';
-import { Banner, Button, RowMenu, StatusChip, TextField } from '@/components/ui';
+import { Banner, Button, DateField, SidePanel, StatusChip, TextField, focusRing } from '@/components/ui';
 import { toKigaliWall } from '@/components/prices/data';
 import { cx } from '@/lib/cx';
 import { formatMeter, unitLabel } from '@/lib/product-types';
@@ -23,7 +23,6 @@ import {
   removeEntry,
   signedQty,
   stockColor,
-  stockHint,
   stockName,
   stockSubline,
   stockUnit,
@@ -178,6 +177,7 @@ export function LevelCard({
 
 /* ---------------------------------------------------------------- Forms */
 
+/** The product choice: each product with its colour dot, as the level cards show it. */
 function ProductPicker({
   id,
   value,
@@ -197,9 +197,16 @@ function ProductPicker({
         block
         value={value}
         onChange={(v) => onChange(v as StockProduct)}
-        options={STOCK_PRODUCTS.map((p) => ({ value: p, label: stockName(p) }))}
+        options={STOCK_PRODUCTS.map((p) => ({
+          value: p,
+          label: (
+            <span className="inline-flex items-center gap-2">
+              <ProductDot product={p} />
+              {stockName(p)}
+            </span>
+          ),
+        }))}
       />
-      {stockHint(value) ? <p className="m-0 text-12 text-text-muted">{`${stockName(value)} ${stockHint(value)}, in kWh.`}</p> : null}
     </div>
   );
 }
@@ -230,6 +237,9 @@ function DrawerFooter({
     </div>
   );
 }
+
+/** Today in Kigali: the last day a delivery or count can be dated. */
+const kigaliToday = () => kigaliNow().slice(0, 10);
 
 /**
  * "Record delivery": a tanker's litres, or electricity bought for the
@@ -281,64 +291,60 @@ export function DeliveryDrawer({
   };
 
   return (
-    <Drawer
+    <SidePanel
       open
       onClose={onClose}
-      size={460}
       title="Record delivery"
+      description="Fuel from a tanker, or electricity bought for the chargers. It is added to the stock from the time it arrived."
       footer={<DrawerFooter form="stock-delivery" label="Record delivery" icon={Truck} saving={saving} onClose={onClose} />}
     >
       <form id="stock-delivery" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          {ev
-            ? 'Electricity bought for the chargers, as on the receipt. It is added to the stock level.'
-            : 'Fuel received from a tanker, as on the delivery note. It is added to the stock level.'}
-        </p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <ProductPicker id="stock-delivery-product" value={draft.product} onChange={(p) => set({ product: p })} />
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <TextField
+            label={ev ? 'kWh bought' : 'Litres received'}
+            value={draft.quantity}
+            onChange={(e) => set({ quantity: e.target.value })}
+            error={problems.quantity}
+            inputMode="decimal"
+            mono
+            autoFocus
+            autoComplete="off"
+          />
+          <DateField
+            label={ev ? 'Bought at · Kigali time' : 'Received at · Kigali time'}
+            withTime
+            value={draft.wall}
+            max={kigaliToday()}
+            onChange={(wall) => set({ wall })}
+            error={problems.wall}
+          />
+        </div>
         <TextField
-          label={ev ? 'kWh bought' : 'Litres received'}
-          value={draft.quantity}
-          onChange={(e) => set({ quantity: e.target.value })}
-          error={problems.quantity}
-          inputMode="decimal"
-          mono
-          autoFocus
+          label="Supplier · optional"
+          value={draft.supplier}
+          onChange={(e) => set({ supplier: e.target.value })}
+          maxLength={SUPPLIER_MAX}
           autoComplete="off"
         />
         <TextField
-          label={ev ? 'Date and time bought' : 'Date and time received'}
-          type="datetime-local"
-          value={draft.wall}
-          max={kigaliNow()}
-          onChange={(e) => set({ wall: e.target.value })}
-          error={problems.wall}
-          hint="Kigali time"
+          label={ev ? 'Receipt number · optional' : 'Delivery note number · optional'}
+          value={draft.reference}
+          onChange={(e) => set({ reference: e.target.value })}
+          maxLength={REFERENCE_MAX}
+          mono
+          autoComplete="off"
         />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <TextField
-            label="Supplier · optional"
-            value={draft.supplier}
-            onChange={(e) => set({ supplier: e.target.value })}
-            maxLength={SUPPLIER_MAX}
-            autoComplete="off"
-          />
-          <TextField
-            label={ev ? 'Receipt number · optional' : 'Delivery note number · optional'}
-            value={draft.reference}
-            onChange={(e) => set({ reference: e.target.value })}
-            maxLength={REFERENCE_MAX}
-            mono
-            autoComplete="off"
-          />
-        </div>
         <TextField
           label="Total cost, RWF · optional"
           value={draft.cost}
           onChange={(e) => set({ cost: e.target.value })}
           error={problems.cost}
           hint={
-            <span aria-live="polite">{per ?? `With the quantity, this gives the cost per ${perUnit(unit)}.`}</span>
+            <span aria-live="polite">
+              {per ? `${per}.` : `With the quantity, this gives the cost per ${perUnit(unit)}.`} Only managers see costs.
+            </span>
           }
           inputMode="numeric"
           mono
@@ -348,11 +354,12 @@ export function DeliveryDrawer({
           label="Note · optional"
           value={draft.note}
           onChange={(e) => set({ note: e.target.value })}
+          placeholder={ev ? 'For example: meter reading on arrival' : 'For example: short by 40 L against the note'}
           maxLength={NOTE_MAX}
           autoComplete="off"
         />
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -392,51 +399,53 @@ export function CountDrawer({
   };
 
   return (
-    <Drawer
+    <SidePanel
       open
       onClose={onClose}
-      size={460}
       title="Record stock count"
+      description="The level you measured. It becomes the starting point: deliveries and sales after it are added and taken off."
       footer={
         <DrawerFooter form="stock-count" label="Record count" icon={ClipboardCheck} saving={saving} onClose={onClose} />
       }
     >
       <form id="stock-count" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          What you measured becomes the new starting level. Deliveries and sales after it are added and taken away from
-          there.
-        </p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <ProductPicker id="stock-count-product" value={draft.product} onChange={(p) => set({ product: p })} />
-        <TextField
-          label={ev ? 'kWh left' : 'Litres measured'}
-          value={draft.quantity}
-          onChange={(e) => set({ quantity: e.target.value })}
-          error={problems.quantity}
-          hint={ev ? 'As the prepaid meter shows it.' : 'Add up every tank of this product, from the dip or the gauge.'}
-          inputMode="decimal"
-          mono
-          autoFocus
-          autoComplete="off"
-        />
-        <TextField
-          label="Date and time measured"
-          type="datetime-local"
-          value={draft.wall}
-          max={kigaliNow()}
-          onChange={(e) => set({ wall: e.target.value })}
-          error={problems.wall}
-          hint="Kigali time"
-        />
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <TextField
+            label={ev ? 'Measured level, kWh' : 'Measured level, litres'}
+            value={draft.quantity}
+            onChange={(e) => set({ quantity: e.target.value })}
+            error={problems.quantity}
+            hint={ev ? 'Enter 0 if it is empty.' : 'All tanks together. Enter 0 if empty.'}
+            inputMode="decimal"
+            mono
+            autoFocus
+            autoComplete="off"
+          />
+          <DateField
+            label="Measured at · Kigali time"
+            withTime
+            value={draft.wall}
+            max={kigaliToday()}
+            onChange={(wall) => set({ wall })}
+            error={problems.wall}
+          />
+        </div>
         <TextField
           label="Note · optional"
           value={draft.note}
           onChange={(e) => set({ note: e.target.value })}
+          placeholder={ev ? 'For example: prepaid meter reading' : 'For example: dip, tanks 1 and 2'}
           maxLength={NOTE_MAX}
           autoComplete="off"
         />
+        <Banner tone="info" icon={ClipboardCheck} title="Counting corrects the level">
+          Sales that were not recorded and missing deliveries make the level drift over time. A count brings it back to
+          what is really there.
+        </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -470,19 +479,16 @@ export function RemoveEntryDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open
       onClose={onClose}
-      size={460}
       title={`Remove this ${what}`}
+      description={`The ${what} of ${formatMeter(entry.quantity, entry.unit)} of ${stockName(entry.product).toLowerCase()} on ${stamp(entry.occurred_at)} will no longer count towards the level. Your reason is kept with the record.`}
       footer={
         <DrawerFooter form="stock-remove" label="Remove" icon={Trash2} kind="danger" saving={saving} onClose={onClose} />
       }
     >
       <form id="stock-remove" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          {`The ${what} of ${formatMeter(entry.quantity, entry.unit)} of ${stockName(entry.product).toLowerCase()} on ${stamp(entry.occurred_at)} will no longer count towards the level. Your reason is kept with the record.`}
-        </p>
         <TextField
           label="Reason"
           value={reason}
@@ -494,19 +500,18 @@ export function RemoveEntryDrawer({
           autoComplete="off"
         />
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
 /* -------------------------------------------------------------- History */
 
-const head =
-  'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-5 last:pr-5';
-const cell = 'border-t border-border px-3 py-3 align-top first:pl-5 last:pr-5';
+const head = 'px-1.5 py-2.5 text-left type-overline text-11 font-medium text-text-muted first:pl-5 last:pr-5';
+const cell = 'border-t border-border px-1.5 py-3 align-top first:pl-5 last:pr-5';
 /** A cell with nothing that applies, such as a count's supplier. */
 const none = <span className="text-text-muted">—</span>;
 
-/** Deliveries and counts, newest first, as the API pages them. */
+/** Deliveries and counts, newest first, as the API pages them. Fits its card at 1440 wide, the remove button included. */
 export function EntriesTable({
   rows,
   canRemove,
@@ -518,32 +523,32 @@ export function EntriesTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-240 border-collapse">
+      <table className="w-full min-w-220 border-collapse">
         <thead className="bg-surface-muted">
           <tr>
             {['Date and time', 'Product', 'Type'].map((h) => (
-              <th key={h} scope="col" className={head}>
+              <th key={h} scope="col" className={cx(head, 'whitespace-nowrap')}>
                 {h}
               </th>
             ))}
-            <th scope="col" className={cx(head, 'text-right')}>
+            <th scope="col" className={cx(head, 'text-right whitespace-nowrap')}>
               Quantity
             </th>
-            <th scope="col" className={head}>
+            <th scope="col" className={cx(head, 'whitespace-nowrap')}>
               Supplier
             </th>
             <th scope="col" className={head}>
               Delivery note no.
             </th>
-            <th scope="col" className={cx(head, 'text-right')}>
+            <th scope="col" className={cx(head, 'text-right whitespace-nowrap')}>
               Cost, RWF
             </th>
-            <th scope="col" className={head}>
+            <th scope="col" className={cx(head, 'whitespace-nowrap')}>
               Recorded by
             </th>
             {canRemove ? (
               <th scope="col" className={head}>
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">Remove</span>
               </th>
             ) : null}
           </tr>
@@ -554,31 +559,25 @@ export function EntriesTable({
             const per = formatCostPerUnit(r.cost_rwf, r.quantity, r.unit);
             return (
               <tr key={r.id}>
-                <td className={cx(cell, 'font-mono text-13 whitespace-nowrap text-text-secondary')}>
-                  {stamp(r.occurred_at)}
-                </td>
+                <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{stamp(r.occurred_at)}</td>
                 <td className={cell}>
-                  <span className="inline-flex items-center gap-2 text-14 whitespace-nowrap text-text">
+                  <span className="flex items-center gap-2 text-14 whitespace-nowrap text-text">
                     <ProductDot product={r.product} />
                     {stockName(r.product)}
                   </span>
                 </td>
-                <td className={cx(cell, 'max-w-60')}>
-                  <span className="inline-flex items-center gap-1.5 text-14 text-text">
+                <td className={cell}>
+                  <span className="flex items-center gap-1.5 text-14 whitespace-nowrap text-text">
                     <k.icon size={14} aria-hidden className="shrink-0 text-text-muted" />
                     {k.label}
                   </span>
-                  {r.note ? (
-                    <p className="m-0 mt-1 truncate text-12 text-text-muted" title={r.note}>
-                      {r.note}
-                    </p>
-                  ) : null}
+                  {r.note ? <p className="m-0 mt-1 max-w-36 text-12 text-text-muted">{r.note}</p> : null}
                 </td>
                 <td className={cx(cell, 'text-right font-mono text-13 font-semibold whitespace-nowrap text-text')}>
                   {formatMeter(r.quantity, r.unit)}
                 </td>
-                <td className={cx(cell, 'text-14 text-text')}>{r.supplier ?? none}</td>
-                <td className={cx(cell, 'font-mono text-13 text-text-secondary')}>{r.reference ?? none}</td>
+                <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{r.supplier ?? none}</td>
+                <td className={cx(cell, 'font-mono text-13 whitespace-nowrap text-text-secondary')}>{r.reference ?? none}</td>
                 <td className={cx(cell, 'text-right whitespace-nowrap')}>
                   {r.cost_rwf === null || r.cost_rwf === undefined ? (
                     none
@@ -591,13 +590,19 @@ export function EntriesTable({
                 </td>
                 <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{r.recorded_by?.name ?? none}</td>
                 {canRemove ? (
-                  <td className={cx(cell, 'w-12 text-right')}>
-                    <RowMenu
-                      label={`Actions for the ${k.label.toLowerCase()} on ${stamp(r.occurred_at)}`}
-                      items={[
-                        { key: 'remove', label: 'Remove…', icon: Trash2, danger: true, onClick: () => onRemove(r) },
-                      ]}
-                    />
+                  <td className={cx(cell, 'w-10 py-1.5 text-right')}>
+                    <button
+                      type="button"
+                      aria-label={`Remove the ${k.label.toLowerCase()} on ${stamp(r.occurred_at)}`}
+                      title="Remove"
+                      onClick={() => onRemove(r)}
+                      className={cx(
+                        'inline-flex size-8 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-text-muted hover:bg-danger-tint hover:text-danger',
+                        focusRing,
+                      )}
+                    >
+                      <Trash2 size={16} aria-hidden />
+                    </button>
                   </td>
                 ) : null}
               </tr>

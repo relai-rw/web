@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Segmented, Select } from 'antd';
-import { ChevronLeft, ChevronRight, ClipboardCheck, Truck } from 'lucide-react';
-import { Banner, Button, PageHeader, Panel } from '@/components/ui';
+import { ChevronLeft, ChevronRight, ClipboardCheck, Fuel, SearchX, Truck } from 'lucide-react';
+import { Banner, Button, EmptyState, PageHeader, Panel } from '@/components/ui';
 import type { Paged } from '@/components/admin/data';
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
@@ -136,11 +136,11 @@ export default function StockPage() {
           ))}
         </div>
       ) : products.length === 0 ? (
-        <Panel title="No stock recorded yet">
-          <p className="m-0 text-14 text-text-secondary">
+        <section aria-label="Stock levels" className="rounded-card border border-border bg-surface">
+          <EmptyState icon={Fuel} title="No stock recorded yet">
             A stock count sets the starting level. Deliveries are added to it as they arrive, and sales taken off.
-          </p>
-        </Panel>
+          </EmptyState>
+        </section>
       ) : (
         <section aria-labelledby="stock-levels" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           <h2 id="stock-levels" className="sr-only">
@@ -177,7 +177,7 @@ export default function StockPage() {
             allowClear
             value={product}
             onChange={(v) => setProduct(v)}
-            className="w-full sm:w-37.5"
+            className="w-full sm:w-50"
             options={STOCK_PRODUCTS.map((p) => ({ value: p, label: stockName(p) }))}
           />
           <Segmented<StockKind | 'all'>
@@ -200,32 +200,60 @@ export default function StockPage() {
             <PanelSkeleton rows={6} />
           </div>
         ) : rows.length === 0 ? (
-          <p className="m-0 px-5 py-12 text-center text-14 text-text-secondary">
-            {filtered ? 'Nothing matches these filters.' : 'No deliveries or counts recorded yet.'}
-          </p>
+          filtered ? (
+            <EmptyState
+              icon={SearchX}
+              title="Nothing matches these filters"
+              action={
+                <Button
+                  kind="ghost"
+                  onClick={() => {
+                    setProduct(undefined);
+                    setKind('all');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              }
+            >
+              No {kind === 'count' ? 'counts' : kind === 'delivery' ? 'deliveries' : 'deliveries or counts'}
+              {product ? ` of ${stockName(product).toLowerCase()}` : ''} recorded at {currentStation.name}.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon={ClipboardCheck}
+              title="No deliveries or counts yet"
+              action={
+                canRecord ? (
+                  <Button icon={ClipboardCheck} onClick={() => setOpen({ form: 'count', product: toCount })}>
+                    Record stock count
+                  </Button>
+                ) : null
+              }
+            >
+              Record a stock count to set the starting level. Each delivery and count then shows here, newest first.
+            </EmptyState>
+          )
         ) : (
           <div className={cx('transition-opacity', loading && 'opacity-60')} aria-busy={loading}>
             <EntriesTable rows={rows} canRemove={canRecord} onRemove={(entry) => setOpen({ form: 'remove', entry })} />
           </div>
         )}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3">
-          <p className="m-0 text-13 text-text-secondary" aria-live="polite">
-            {total === 0 ? 'No results' : `Showing ${num(first)} to ${num(last)} of ${num(total)}`}
-          </p>
-          <div className="flex gap-2">
-            <Button icon={ChevronLeft} disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
-              Previous
-            </Button>
-            <Button
-              icon={ChevronRight}
-              iconPlacement="end"
-              disabled={last >= total || loading}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </footer>
+        {total > 0 ? (
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3">
+            <p className="m-0 text-13 text-text-secondary" aria-live="polite">
+              {`Showing ${num(first)} to ${num(last)} of ${num(total)}`}
+            </p>
+            <div className="flex gap-2">
+              <Button icon={ChevronLeft} disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+                Previous
+              </Button>
+              <Button icon={ChevronRight} disabled={last >= total || loading} onClick={() => setPage((p) => p + 1)}>
+                Next
+              </Button>
+            </div>
+          </footer>
+        ) : null}
       </Panel>
 
       {open?.form === 'delivery' ? (

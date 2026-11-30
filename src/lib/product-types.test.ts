@@ -72,4 +72,8 @@ describe('what can be set up now', () => {
     expect(productName('EV_AC')).toBe('EV · AC');
     expect(productCode('EV_AC')).toBe('EV AC');
   });
+
+  it('tags products with the design codes, the ultra charger spelled out', () => {
+    expect(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA'].map(productCode)).toEqual(['GAS', 'DSL', 'EV DC', 'EV ULTRA']);
+  });
 });

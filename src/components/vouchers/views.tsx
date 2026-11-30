@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Drawer, Segmented, Select } from 'antd';
-import { Ban, BadgePercent, CalendarPlus, Eye, Ticket } from 'lucide-react';
-import { Banner, Button, RowMenu, StatusChip, TextField, type StatusTone } from '@/components/ui';
+import { Segmented, Select } from 'antd';
+import { Ban, BadgePercent, CalendarPlus, Copy, Eye, Ticket } from 'lucide-react';
+import { Banner, Button, DateField, RowMenu, SidePanel, StatusChip, TextField, type StatusTone } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { cx } from '@/lib/cx';
 import { ymd } from '@/lib/kigali';
 import { num, rwf } from '@/components/overview/panels';
 import { listCustomers, type CustomerRow } from '@/components/customers/types';
 import { parseRwf, usedLabel } from '@/components/customers/views';
-import { batchValue, createBatch, extendBatch, type Batch, type BatchRow, type BatchState, type Voucher } from './types';
+import { batchValue, createBatch, creatorName, extendBatch, type Batch, type BatchRow, type BatchState, type Voucher } from './types';
 
 const head = 'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-5 last:pr-5';
 const cell = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
@@ -32,6 +32,15 @@ const VOUCHER_STATE: Record<Voucher['status'], { tone: StatusTone; label: string
 export const dayLabel = (ymdDay: string) =>
   new Date(`${ymdDay}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+/** "today", "2 Nov", or "2 Nov 2025" in another year: when a batch was created, in Kigali. */
+export function createdLabel(iso: string, now: number): string {
+  const day = ymd(Date.parse(iso));
+  const today = ymd(now);
+  if (day === today) return 'today';
+  const d = new Date(`${day}T12:00:00Z`);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }), timeZone: 'UTC' });
+}
+
 export const addDays = (ymdDay: string, days: number) => new Date(Date.parse(`${ymdDay}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 export function KindChip({ kind }: { kind: 'prepaid' | 'promo' }) {
@@ -46,9 +55,21 @@ export function KindChip({ kind }: { kind: 'prepaid' | 'promo' }) {
   );
 }
 
+/**
+ * What the Voided tile says under its count: the reason a voucher was voided
+ * (the latest, when there are several), or that none were.
+ */
+export function voidedNote(vouchers: Voucher[]): string {
+  const voided = vouchers.filter((v) => v.status === 'voided').sort((a, b) => (b.voided_at ?? '').localeCompare(a.voided_at ?? ''));
+  if (!voided.length) return 'None voided';
+  const last = voided[0]!;
+  const why = last.void_reason ? last.void_reason.charAt(0).toUpperCase() + last.void_reason.slice(1) : last.voided_by ? `By ${last.voided_by}` : 'No reason given';
+  return voided.length === 1 ? why : `Latest: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
+}
+
 /* ---------------------------------------------------------------- Batches */
 
-export function BatchesTable({ rows, onOpen }: { rows: BatchRow[]; onOpen: (b: BatchRow) => void }) {
+export function BatchesTable({ rows, onOpen, now }: { rows: BatchRow[]; onOpen: (b: BatchRow) => void; now: number }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-240 border-collapse">
@@ -82,7 +103,8 @@ export function BatchesTable({ rows, onOpen }: { rows: BatchRow[]; onOpen: (b: B
                   >
                     <span className="text-14 font-semibold text-text">{b.name}</span>
                     <span className="text-12 text-text-muted">
-                      {b.customer?.name ?? 'Anyone'} · created {dayLabel(b.created_at.slice(0, 10))}
+                      {b.customer?.name ?? 'Anyone'} · created {createdLabel(b.created_at, now)}
+                      {creatorName(b) ? ` by ${creatorName(b)}` : ''}
                     </span>
                   </button>
                 </th>
@@ -114,7 +136,20 @@ export function BatchesTable({ rows, onOpen }: { rows: BatchRow[]; onOpen: (b: B
 
 /* --------------------------------------------------------------- Vouchers */
 
-export function VouchersTable({ vouchers, canManage, onVoid, now }: { vouchers: Voucher[]; canManage: boolean; onVoid: (v: Voucher) => void; now: number }) {
+export function VouchersTable({
+  vouchers,
+  canManage,
+  onVoid,
+  onCopy,
+  now,
+}: {
+  vouchers: Voucher[];
+  canManage: boolean;
+  onVoid: (v: Voucher) => void;
+  /** Copies the code, for reading it out or sending it on. */
+  onCopy?: (v: Voucher) => void;
+  now: number;
+}) {
   if (!vouchers.length) return <p className="m-0 px-5 py-8 text-center text-14 text-text-secondary">No voucher matches.</p>;
   return (
     <div className="overflow-x-auto">
@@ -166,8 +201,14 @@ export function VouchersTable({ vouchers, canManage, onVoid, now }: { vouchers: 
                 <td className={cx(cell, 'text-right font-mono text-13 text-text')}>{v.sale?.total_amount != null ? num(v.sale.total_amount) : '—'}</td>
                 <td className={cx(cell, 'text-right font-mono text-13 text-text')}>{v.amount_applied != null ? num(v.amount_applied) : '—'}</td>
                 <td className={cx(cell, 'text-right')}>
-                  {canManage && v.status === 'unused' ? (
-                    <RowMenu label={`Actions for voucher ${v.code}`} items={[{ key: 'void', label: 'Void…', icon: Ban, danger: true, onClick: () => onVoid(v) }]} />
+                  {onCopy || (canManage && v.status === 'unused') ? (
+                    <RowMenu
+                      label={`Actions for voucher ${v.code}`}
+                      items={[
+                        ...(onCopy ? [{ key: 'copy', label: 'Copy code', icon: Copy, onClick: () => onCopy(v) }] : []),
+                        ...(canManage && v.status === 'unused' ? [{ key: 'void', label: 'Void…', icon: Ban, danger: true, onClick: () => onVoid(v) }] : []),
+                      ]}
+                    />
                   ) : null}
                 </td>
               </tr>
@@ -256,11 +297,11 @@ export function CreateBatchDrawer({ open, onClose, onDone }: { open: boolean; on
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={() => (reset(), onClose())}
-      size={460}
       title="Create voucher batch"
+      description="Each voucher gets its own code and QR. Print the sheet and hand them out."
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={() => (reset(), onClose())}>
@@ -273,10 +314,9 @@ export function CreateBatchDrawer({ open, onClose, onDone }: { open: boolean; on
       }
     >
       <form id="create-batch" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">Each voucher gets its own code and QR. Print the sheet and hand them out.</p>
         {failure ? <Banner tone="danger" title={failure} /> : null}
         <div className="flex flex-col gap-2">
-          <span id="batch-kind" className="text-14 font-medium text-text-secondary">
+          <span id="batch-kind" className="text-13 font-medium text-text-secondary">
             Kind
           </span>
           <Segmented
@@ -291,7 +331,7 @@ export function CreateBatchDrawer({ open, onClose, onDone }: { open: boolean; on
           />
         </div>
         <div className="flex flex-col gap-2">
-          <span id="batch-for" className="text-14 font-medium text-text-secondary">
+          <span id="batch-for" className="text-13 font-medium text-text-secondary">
             For
           </span>
           <Select
@@ -302,7 +342,7 @@ export function CreateBatchDrawer({ open, onClose, onDone }: { open: boolean; on
             showSearch={{ optionFilterProp: 'label' }}
             options={[{ value: '', label: kind === 'promo' ? 'Anyone' : 'No customer' }, ...customers.map((c) => ({ value: c.id, label: c.name }))]}
           />
-          <span className="text-13 text-text-muted">The customer who paid for them. Promo vouchers can be for anyone.</span>
+          <span className="text-12 text-text-muted">The customer who paid for them. Promo vouchers can be for anyone.</span>
         </div>
         <TextField label="Batch name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} autoComplete="off" />
         <div className="grid grid-cols-2 gap-3">
@@ -332,8 +372,8 @@ export function CreateBatchDrawer({ open, onClose, onDone }: { open: boolean; on
             ]}
           />
         ) : null}
-        <div className="grid grid-cols-2 gap-3">
-          <TextField label="Expires on" type="date" min={today} value={expires} onChange={(e) => setExpires(e.target.value)} error={errors.expires} />
+        <div className="grid grid-cols-2 items-start gap-3">
+          <DateField label="Expires on" min={today} max={addDays(today, 3 * 365)} value={expires} onChange={setExpires} error={errors.expires} />
           <TextField label={kind === 'prepaid' ? 'Payment reference' : 'Reference · optional'} value={reference} onChange={(e) => setReference(e.target.value)} mono />
         </div>
         {kind === 'prepaid' ? (
@@ -351,10 +391,10 @@ export function CreateBatchDrawer({ open, onClose, onDone }: { open: boolean; on
           </div>
         ) : null}
         <Banner tone="info" icon={BadgePercent} title={kind === 'prepaid' ? 'Promo vouchers take money off one sale' : 'The customer pays the rest as usual'}>
-          {kind === 'prepaid' ? 'Choose Promo discount for RWF per litre or a fixed amount off.' : 'Each code works once. You can extend the batch later if it runs out of time.'}
+          {kind === 'prepaid' ? 'Choose RWF per litre or a fixed amount. The customer pays the rest as usual.' : 'Each code works once. You can extend the batch later if it runs out of time.'}
         </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -379,11 +419,11 @@ export function ExtendDrawer({ batch, open, onClose, onDone }: { batch: Pick<Bat
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={onClose}
-      size={460}
       title="Extend expiry"
+      description={`${batch.name} ${batch.state === 'expired' ? 'expired' : 'expires'} on ${dayLabel(batch.expires_on)}.${batch.unused ? ` Its ${num(batch.unused)} unused ${batch.unused === 1 ? 'voucher works' : 'vouchers work'} until the new date.` : ''}`}
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={onClose}>
@@ -396,16 +436,12 @@ export function ExtendDrawer({ batch, open, onClose, onDone }: { batch: Pick<Bat
       }
     >
       <form id="extend-batch" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">
-          {batch.name} {batch.state === 'expired' ? 'expired' : 'expires'} on {dayLabel(batch.expires_on)}.{' '}
-          {batch.unused ? `Its ${num(batch.unused)} unused ${batch.unused === 1 ? 'voucher works' : 'vouchers work'} until the new date.` : ''}
-        </p>
-        <TextField label="New expiry date" type="date" min={addDays(start, 1)} value={to} onChange={(e) => setTo(e.target.value)} error={error} />
+        <DateField label="New expiry date" min={addDays(start, 1)} value={to} onChange={(v) => v && setTo(v)} error={error} />
         <Banner tone="info" title="A batch can be extended, not shortened">
           To stop vouchers you no longer want, void them instead.
         </Banner>
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -440,11 +476,11 @@ export function VoidDrawer({
     }
   };
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={onClose}
-      size={460}
       title={title}
+      description={intro}
       footer={
         <div className="flex justify-end gap-2.5 py-1">
           <Button kind="ghost" onClick={onClose}>
@@ -457,9 +493,8 @@ export function VoidDrawer({
       }
     >
       <form id="void-vouchers" onSubmit={submit} noValidate className="flex flex-col gap-5.5">
-        <p className="m-0 -mt-1 text-14 text-text-secondary">{intro}</p>
         <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} error={error} autoFocus />
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useId, type ReactNode } from 'react';
 import { Input, type InputProps } from 'antd';
-import { Eye, EyeOff, Lock } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { cx } from '@/lib/cx';
 
 export interface PasswordFieldProps extends Omit<InputProps, 'prefix' | 'suffix' | 'status' | 'size' | 'type'> {
@@ -27,7 +27,6 @@ export function PasswordField({ label, hint, error, id, className, ...rest }: Pa
         status={error ? 'error' : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? noteId : undefined}
-        prefix={<Lock size={16} aria-hidden className="text-text-muted" />}
         iconRender={(visible) => (
           <span role="img" aria-label={visible ? 'Hide password' : 'Show password'} className="inline-flex text-text-muted">
             {visible ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}

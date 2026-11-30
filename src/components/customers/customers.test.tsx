@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Card, CustomerRow, Statement } from './types';
@@ -6,8 +6,9 @@ import type { Card, CustomerRow, Statement } from './types';
 const post = vi.fn();
 vi.mock('@/lib/api', () => ({ default: { post: (...a: unknown[]) => post(...a), get: vi.fn(), patch: vi.fn() } }));
 
-const { discountWords } = await import('./types');
-const { CardsTable, CustomersTable, DiscountGrid, StatementTable, TopUpDrawer, discountProducts, discountsFrom, parseRwf } = await import('./views');
+const { codeFromSearch, discountPhrase, discountWords } = await import('./types');
+const { AddCustomerDrawer, CardsTable, CustomersTable, DiscountGrid, StatementTable, TopUpDrawer, discountProducts, discountsFrom, parseRwf } = await import('./views');
+const { productName } = await import('@/lib/product-types');
 
 const NOW = Date.parse('2026-11-22T10:00:00Z');
 const row = (over: Partial<CustomerRow> = {}): CustomerRow => ({
@@ -29,6 +30,20 @@ describe('customer wording', () => {
     expect(discountWords([])).toBe('No discount');
   });
 
+  it('says a discount as a phrase, grouping products with the same amount', () => {
+    const gasDiesel = [{ product_type: 'GASOLINE', amount_per_unit: 20 }, { product_type: 'DIESEL', amount_per_unit: 20 }];
+    expect(discountPhrase(gasDiesel, productName)).toBe('20 RWF/L off gasoline and diesel');
+    expect(discountPhrase([...gasDiesel.slice(0, 1), { product_type: 'DIESEL', amount_per_unit: 15 }], productName)).toBe('20 RWF/L off gasoline, 15 RWF/L off diesel');
+    expect(discountPhrase([], productName)).toBe('no discount');
+  });
+
+  it('reads a search term as a card or voucher code only when it can be one', () => {
+    expect(codeFromSearch('mp3u 6cey')).toBe('MP3U-6CEY');
+    expect(codeFromSearch('MP3U-6CEY')).toBe('MP3U-6CEY');
+    expect(codeFromSearch('Kivu')).toBeNull();
+    expect(codeFromSearch('MINECOFIN')).toBeNull();
+  });
+
   it('reads RWF as typed and keeps only real discounts', () => {
     expect(parseRwf('1,000,000')).toBe(1000000);
     expect(parseRwf(' ')).toBeNull();
@@ -36,7 +51,8 @@ describe('customer wording', () => {
   });
 
   it('offers discounts on what is sold now, keeping an old AC discount a customer still has', () => {
-    render(<DiscountGrid value={{}} onChange={vi.fn()} />);
+    render(<DiscountGrid value={{}} onChange={vi.fn()} companyName="City Gas" />);
+    expect(screen.getByText(/at every City Gas station\./)).toBeTruthy();
     expect(screen.getAllByRole('textbox').map((i) => i.getAttribute('aria-label'))).toEqual([
       'Gasoline discount',
       'Diesel discount',
@@ -61,6 +77,8 @@ describe('CustomersTable', () => {
     expect(screen.getByText('Low balance')).toBeTruthy();
     expect(screen.getByText('No balance')).toBeTruthy();
     expect(screen.getByText('38,500').className).toContain('text-warning');
+    expect(screen.getByText('38,500').className).not.toContain('font-semibold');
+    expect(screen.getByRole('columnheader', { name: 'This month' })).toBeTruthy();
     expect(screen.getByText('0').className).toContain('text-danger');
     expect(screen.getAllByText('20 RWF/L · gas, diesel')).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: /^Volcano Express/ }));
@@ -108,7 +126,41 @@ describe('StatementTable', () => {
   });
 });
 
+describe('CustomersTable month column', () => {
+  it('names the month column as the page asks', () => {
+    render(<CustomersTable now={NOW} onOpen={vi.fn()} rows={[row()]} monthLabel="Nov sales" />);
+    expect(screen.getByRole('columnheader', { name: 'Nov sales' })).toBeTruthy();
+  });
+});
+
+describe('AddCustomerDrawer', () => {
+  it('says what a customer is in the head, and keeps the balance alert', () => {
+    render(<AddCustomerDrawer open onClose={vi.fn()} onDone={vi.fn()} companyName="City Gas" />);
+    const panel = screen.getByRole('dialog', { name: 'Add customer' });
+    expect(document.getElementById(panel.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'A company, institution or person. Their cards share one prepaid balance.',
+    );
+    expect(screen.getByLabelText('Alert managers below, RWF · optional')).toBeTruthy();
+  });
+});
+
 describe('TopUpDrawer', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('writes the day received out, and sends the day picked', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-22T10:00:00Z'));
+    post.mockResolvedValueOnce({ data: { balance_after: 462000 } });
+    render(<TopUpDrawer customer={{ id: 'c1', name: 'Kivu Logistics Ltd', balance: 412000 }} open onClose={vi.fn()} onDone={vi.fn()} />);
+    const day = screen.getByLabelText('Date received') as HTMLInputElement;
+    expect(day.value).toBe('22 Nov 2026');
+    await userEvent.clear(day);
+    await userEvent.type(day, '20 Nov 2026{Enter}');
+    await userEvent.type(screen.getByLabelText('Amount, RWF'), '50,000');
+    await userEvent.click(screen.getByRole('button', { name: 'Record top-up' }));
+    expect(post).toHaveBeenLastCalledWith('/customers/c1/topups', expect.objectContaining({ amount: 50000, received_on: '2026-11-20' }));
+  });
+
   it('shows the balance after, and sends the top-up in whole RWF', async () => {
     post.mockResolvedValueOnce({ data: { balance_after: 1412000 } });
     const done = vi.fn();

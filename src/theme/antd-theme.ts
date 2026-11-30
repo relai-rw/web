@@ -106,12 +106,15 @@ export function buildAntdTheme(mode: ThemeMode): ThemeConfig {
       Input: { inputFontSize: 15, paddingBlock: 8, paddingInline: 13, activeBorderColor: c.focus, hoverBorderColor: c['border-strong'], activeShadow: focusRing, errorActiveShadow: errorRing },
       InputNumber: { inputFontSize: 15, paddingBlock: 8, paddingInline: 13, activeBorderColor: c.focus, hoverBorderColor: c['border-strong'], activeShadow: focusRing, errorActiveShadow: errorRing },
       Select: { controlHeight: 41, fontSize: 15, activeBorderColor: c.focus, hoverBorderColor: c['border-strong'], activeOutlineColor: c.focus, optionSelectedBg: c['surface-muted'] },
-      DatePicker: { controlHeight: 41, fontSize: 15, activeBorderColor: c.focus, hoverBorderColor: c['border-strong'], activeShadow: focusRing, errorActiveShadow: errorRing },
+      // The date field is a text field with a calendar: the same 41px, padding and focus border.
+      DatePicker: { controlHeight: 41, fontSize: 15, paddingBlock: 8, paddingInline: 13, activeBorderColor: c.focus, hoverBorderColor: c['border-strong'], activeShadow: focusRing, errorActiveShadow: errorRing, cellActiveWithRangeBg: c['surface-muted'], cellHoverBg: c['surface-muted'] },
       // Checkbox: an 18px box with 4px corners.
       Checkbox: { controlInteractiveSize: 18, borderRadiusSM: radius.badge },
       // Toggle: a 36 by 20 track with a 16px thumb.
       Switch: { trackHeight: 20, trackMinWidth: 36, handleSize: 16, trackPadding: 2 },
-      // Segmented: 3px track padding around 29px items, 13px labels.
+      // Segmented (Figma page filters): 36px, a hairline round the track (globals.css),
+      // 3px inside it, 30px items with 13px labels, the chosen one semibold. In a
+      // drawer it is the form size, 44px with 14px labels (globals.css).
       Segmented: {
         trackPadding: 3,
         trackBg: c['surface-muted'],
@@ -121,7 +124,7 @@ export function buildAntdTheme(mode: ThemeMode): ThemeConfig {
         itemHoverColor: c.text,
         itemHoverBg: 'transparent',
         itemActiveBg: 'transparent',
-        controlHeight: 29,
+        controlHeight: 36,
         fontSize: 13,
         borderRadius: radius.control,
         borderRadiusSM: radius.chip,
