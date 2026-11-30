@@ -7,16 +7,21 @@ import {
   Banner,
   Button,
   Checkbox,
+  DateField,
+  EmptyState,
   IconButton,
   initialsOf,
   KpiTile,
   NavItem,
   PageHeader,
   Panel,
+  SidePanel,
   StatusChip,
+  TableFooter,
   Tag,
   TextField,
   Toggle,
+  showingText,
 } from './index';
 
 describe('TextField', () => {
@@ -199,5 +204,81 @@ describe('NavItem, Panel, PageHeader and KpiTile', () => {
   it('a KPI tile with a link is one link, named by its content', () => {
     render(<KpiTile label="Revenue today" value="1,284,500" prefix="RWF" href="/transactions" />);
     expect(screen.getByRole('link').textContent).toContain('Revenue today');
+  });
+});
+
+describe('SidePanel', () => {
+  it('names the panel by its title and describes it with the line in its head', () => {
+    render(
+      <SidePanel open onClose={vi.fn()} title="Add card" description="For Kivu Logistics Ltd.">
+        <p>Body</p>
+      </SidePanel>,
+    );
+    const panel = screen.getByRole('dialog', { name: 'Add card' });
+    const description = document.getElementById(panel.getAttribute('aria-describedby')!)!;
+    expect(description.textContent).toBe('For Kivu Logistics Ltd.');
+    expect(description.closest('.ant-drawer-header')).toBeTruthy();
+  });
+
+  it('leaves the description out when there is none', () => {
+    render(<SidePanel open onClose={vi.fn()} title="Remove" />);
+    expect(screen.getByRole('dialog', { name: 'Remove' }).getAttribute('aria-describedby')).toBeNull();
+  });
+});
+
+describe('DateField', () => {
+  it('writes the day out, takes a typed day, and describes the field with its hint', async () => {
+    const onChange = vi.fn();
+    render(<DateField label="Expires on" value="2027-01-31" hint="The last day it works" onChange={onChange} />);
+    const input = screen.getByLabelText('Expires on') as HTMLInputElement;
+    expect(input.value).toBe('31 Jan 2027');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('The last day it works');
+    await userEvent.clear(input);
+    await userEvent.type(input, '5/2/2027{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith('2027-02-05');
+  });
+
+  it('keeps the time with the day when asked, without a time zone', async () => {
+    const onChange = vi.fn();
+    render(<DateField label="Received at" withTime value="2026-11-24T10:15" onChange={onChange} />);
+    const input = screen.getByLabelText('Received at') as HTMLInputElement;
+    expect(input.value).toBe('24 Nov, 10:15');
+    await userEvent.clear(input);
+    await userEvent.type(input, '23 Nov 2026, 08:05{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith('2026-11-23T08:05');
+  });
+
+  it('marks an error as invalid and says it in place of the hint', () => {
+    render(<DateField label="Expires on" value="2026-01-01" hint="Hint" error="Pick a day from today on." onChange={vi.fn()} />);
+    const input = screen.getByLabelText('Expires on');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('Pick a day from today on.');
+  });
+});
+
+describe('TableFooter', () => {
+  it('counts the rows shown, and pages when there are more than fit', async () => {
+    const onPage = vi.fn();
+    const { rerender } = render(<TableFooter count={4} total={4} of={6} noun={['card', 'cards']} />);
+    expect(screen.getByText('Showing 4 of 6 cards')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+    rerender(<TableFooter count={10} total={18} noun={['customer', 'customers']} page={1} pageSize={10} onPage={onPage} note="note" />);
+    expect(screen.getByText(/Showing 1 to 10 of 18 customers/).textContent).toBe('Showing 1 to 10 of 18 customers · note');
+    expect(screen.getByRole('button', { name: 'Previous' }).hasAttribute('disabled')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(onPage).toHaveBeenCalledWith(2);
+    expect(showingText({ count: 1, total: 1, noun: ['batch', 'batches'] })).toBe('Showing 1 of 1 batch');
+  });
+});
+
+describe('EmptyState', () => {
+  it('says what is missing and offers the one action that fills it', () => {
+    render(
+      <EmptyState icon={Fuel} title="No deliveries or counts yet" action={<Button>Record stock count</Button>}>
+        Record a stock count to set the starting level.
+      </EmptyState>,
+    );
+    expect(screen.getByText('No deliveries or counts yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record stock count' })).toBeTruthy();
   });
 });

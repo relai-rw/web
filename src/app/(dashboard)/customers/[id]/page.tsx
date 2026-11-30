@@ -1,28 +1,39 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { BadgePercent, Pencil, Plus, ReceiptText, Wallet } from 'lucide-react';
+import { BadgePercent, FileText, Pencil, Plus, ReceiptText, Wallet } from 'lucide-react';
 import ExportButton from '@/components/ExportButton';
-import { Banner, Button, KpiTile, PageHeader, Panel } from '@/components/ui';
+import { Banner, Button, KpiTile, PageHeader, Panel, TableFooter } from '@/components/ui';
 import { PanelError, PanelSkeleton, num, rwf } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { useShellCrumb } from '@/components/shell/AppShell';
-import api from '@/lib/api';
 import { fullDate } from '@/lib/dates';
 import { productName } from '@/lib/product-types';
-import { discountWords, getCustomer, getStatement, updateCard, type Card } from '@/components/customers/types';
+import { discountPhrase, discountWords, getCustomer, getStatement, updateCard, type Card, type Statement } from '@/components/customers/types';
 import {
   AddCardDrawer,
   CardsTable,
   discountProducts,
   EditCustomerDrawer,
+  PanelLink,
   StatementTable,
   StopCardDrawer,
   TopUpDrawer,
+  useCompanyName,
 } from '@/components/customers/views';
-import { printCard } from '@/components/customers/print';
+import { printCard, printStatement } from '@/components/customers/print';
 import { useAuthStore } from '@/store/auth-store';
+
+/** Cards and statement entries per page. */
+const PAGE = 10;
+
+const kigali = (iso: string, opts: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'Africa/Kigali' }).format(new Date(iso));
+/** "November 2026" for a statement that starts on 2026-11-01. */
+const periodOf = (st: Statement) => new Date(`${st.from}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** "1 Nov" */
+const dayOf = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 export default function CustomerPage() {
   return (
@@ -39,7 +50,9 @@ function CustomerView() {
   const canManage = user?.role === 'ADMIN';
   const customer = usePolled(id, () => getCustomer(id), 60_000);
   const statement = usePolled(`${id}-statement`, () => getStatement(id), 60_000);
-  const [companyName, setCompanyName] = useState('');
+  const companyName = useCompanyName(user?.companyId);
+  const [cardPage, setCardPage] = useState(1);
+  const [entryPage, setEntryPage] = useState(1);
   const [panel, setPanel] = useState<'topup' | 'card' | 'edit' | null>(null);
   const [stopping, setStopping] = useState<Card | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -47,18 +60,6 @@ function CustomerView() {
   const [now] = useState(() => Date.now());
   const c = customer.data;
   useShellCrumb(c?.name);
-
-  useEffect(() => {
-    if (!user?.companyId) return;
-    let live = true;
-    api
-      .get(`/companies/${user.companyId}`)
-      .then((r) => live && setCompanyName(String((r.data as { name?: string }).name ?? '')))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [user?.companyId]);
 
   const changed = (message: string) => {
     setNotice(message);
@@ -82,9 +83,37 @@ function CustomerView() {
   const alert = c.low_balance_alert;
   const low = alert != null && c.balance < alert;
   const since = fullDate(new Date(c.created_at)).replace(/^\w+ /, '');
-  const discountLine = c.discounts.length
-    ? c.discounts.map((d) => `${d.amount_per_unit} RWF off ${productName(d.product_type).toLowerCase()}`).join(', ')
-    : 'no discount';
+  const sinceShort = kigali(c.created_at, { day: 'numeric', month: 'short', year: 'numeric' });
+  const month = kigali(new Date().toISOString(), { month: 'short' }).toUpperCase();
+  const cardPages = Math.max(1, Math.ceil(c.cards.length / PAGE));
+  const cardsShown = c.cards.slice((Math.min(cardPage, cardPages) - 1) * PAGE, Math.min(cardPage, cardPages) * PAGE);
+  const entries = statement.data ? [...statement.data.entries].reverse() : [];
+  const entryPages = Math.max(1, Math.ceil(entries.length / PAGE));
+  const entriesShown = entries.slice((Math.min(entryPage, entryPages) - 1) * PAGE, Math.min(entryPage, entryPages) * PAGE);
+  const detailOf = (e: Statement['entries'][number]) =>
+    e.sale
+      ? `${e.sale.station ?? 'Station'}${e.sale.pump_number ? ` · Pump ${e.sale.pump_number}` : ''}`
+      : `${{ topup: 'Top-up', refund: 'Refund of an undone sale', adjustment: 'Adjustment', sale: 'Sale' }[e.kind]}${e.method ? ` · ${{ bank: 'bank transfer', momo: 'MoMo', cash: 'cash' }[e.method]}` : ''}`;
+  const downloadStatement = () => {
+    const st = statement.data;
+    if (!st) return;
+    printStatement({
+      companyName: companyName || 'Fuel station',
+      customerName: c.name,
+      period: periodOf(st),
+      opening: st.opening_balance,
+      closing: st.closing_balance,
+      rows: entries.map((e) => ({
+        date: kigali(e.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+        detail: detailOf(e),
+        sub: e.sale ? [e.sale.card, e.sale.vehicle_plate, e.sale.attendant].filter(Boolean).join(' · ') : [e.reference, e.note].filter(Boolean).join(' · '),
+        quantity: e.sale ? e.sale.quantity.toFixed(1) : '—',
+        discount: e.sale ? num(e.sale.discount_amount) : '—',
+        amount: `${e.amount > 0 ? '+' : '−'}${num(Math.abs(e.amount))}`,
+        balance: num(e.balance_after),
+      })),
+    }).catch((err: unknown) => setFailure(err instanceof Error ? err.message : 'The statement could not be downloaded.'));
+  };
   const print = (card: Card) =>
     printCard({ companyName: companyName || 'Fuel station', customerName: c.name, holderName: card.holder_name, plate: card.vehicle_plate, code: card.code, label: card.label }).catch(
       (err: unknown) => setFailure(err instanceof Error ? err.message : 'The card could not be printed.'),
@@ -94,12 +123,14 @@ function CustomerView() {
     <>
       <PageHeader
         title={c.name}
-        description={`${c.kind === 'person' ? 'Person' : 'Company'} · customer since ${since} · ${c.cards.filter((k) => k.status === 'active').length} active cards · ${discountLine}`}
+        description={`${c.kind === 'person' ? 'Person' : 'Company'} · customer since ${since} · ${c.cards.length} ${c.cards.length === 1 ? 'card' : 'cards'} · ${discountPhrase(c.discounts, productName)}`}
         actions={
           <>
             {statement.data ? (
               <ExportButton
                 label="Statement"
+                icon={FileText}
+                onPdf={downloadStatement}
                 filename={`${c.name}-statement-${statement.data.from}`}
                 data={[...statement.data.entries].reverse().map((e) => ({
                   date: e.at.slice(0, 10),
@@ -153,14 +184,14 @@ function CustomerView() {
               delta={{ text: alert != null ? `${low ? 'Below' : 'Alert below'} ${rwf(alert)}` : 'No alert set', direction: 'flat', good: !low }}
             />
             <KpiTile
-              label="Spent this month"
+              label={`Spent · ${month}`}
               icon={ReceiptText}
               prefix="RWF"
               value={num(c.month.sales)}
               delta={{ text: `${c.month.quantity.toFixed(1)} L and kWh at ${c.month.stations} ${c.month.stations === 1 ? 'station' : 'stations'}`, direction: 'flat' }}
             />
             <KpiTile
-              label="Discount this month"
+              label={`Discount · ${month}`}
               icon={BadgePercent}
               prefix="RWF"
               value={num(c.month.discount)}
@@ -170,12 +201,12 @@ function CustomerView() {
 
           <Panel
             title="Cards"
-            meta="They share the balance; each has its own limit"
-            action={canManage ? { label: 'Add card', onClick: () => setPanel('card') } : undefined}
+            meta={`${c.cards.length} ${c.cards.length === 1 ? 'card shares' : 'cards share'} the balance · each has its own limit`}
+            extra={canManage ? <PanelLink label="Add card" onClick={() => setPanel('card')} /> : undefined}
             padded={false}
           >
             <CardsTable
-              cards={c.cards}
+              cards={cardsShown}
               now={now}
               canManage={canManage}
               onPrint={print}
@@ -186,11 +217,15 @@ function CustomerView() {
                   .catch((err: unknown) => setFailure(err instanceof Error ? err.message : 'The card could not be reactivated.'))
               }
             />
+            {c.cards.length ? (
+              <TableFooter count={cardsShown.length} total={c.cards.length} noun={['card', 'cards']} page={Math.min(cardPage, cardPages)} pageSize={PAGE} onPage={setCardPage} />
+            ) : null}
           </Panel>
 
           <Panel
-            title="Statement · this month"
-            meta={statement.data ? `Opened at ${rwf(statement.data.opening_balance)} · closes at ${rwf(statement.data.closing_balance)}` : undefined}
+            title={`Statement · ${statement.data ? periodOf(statement.data).split(' ')[0] : 'this month'}`}
+            meta={statement.data ? `Opened at ${rwf(statement.data.opening_balance)} on ${dayOf(statement.data.from)}` : undefined}
+            extra={statement.data ? <PanelLink label="Download PDF" onClick={downloadStatement} /> : undefined}
             padded={false}
           >
             {statement.error && !statement.data ? (
@@ -202,14 +237,26 @@ function CustomerView() {
                 <PanelSkeleton rows={5} />
               </div>
             ) : (
-              <StatementTable statement={statement.data} now={now} />
+              <>
+                <StatementTable statement={{ ...statement.data, entries: [...entriesShown].reverse() }} now={now} />
+                {entries.length ? (
+                  <TableFooter
+                    count={entriesShown.length}
+                    total={entries.length}
+                    noun={['entry', 'entries']}
+                    page={Math.min(entryPage, entryPages)}
+                    pageSize={PAGE}
+                    onPage={setEntryPage}
+                  />
+                ) : null}
+              </>
             )}
           </Panel>
         </div>
 
         <div className="flex flex-col gap-4">
-          <Panel title="Discount" action={canManage ? { label: 'Edit', onClick: () => setPanel('edit') } : undefined}>
-            <dl className="m-0 flex flex-col">
+          <Panel title="Discount" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
+            <dl className="m-0 flex flex-col px-5 py-1.5">
               {discountProducts(c.discounts).map((p, i) => {
                 const d = c.discounts.find((x) => x.product_type === p);
                 return (
@@ -223,14 +270,30 @@ function CustomerView() {
               })}
             </dl>
           </Panel>
-          <Panel title="Details" action={canManage ? { label: 'Edit', onClick: () => setPanel('edit') } : undefined}>
-            <dl className="m-0 flex flex-col">
+          <Panel title="Balance alerts" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
+            <dl className="m-0 flex flex-col px-5 py-1.5">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-14 text-text-secondary">Alert managers below</dt>
+                <dd className={`m-0 text-right font-medium ${alert != null ? 'font-mono text-13 text-text' : 'text-14 text-text-muted'}`}>
+                  {alert != null ? rwf(alert) : 'Not set'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 border-t border-border py-2.5">
+                <dt className="text-14 text-text-secondary">Stop card sales at</dt>
+                <dd className="m-0 text-right font-mono text-13 font-medium text-text" title="Cards are refused once the balance reaches RWF 0">
+                  {rwf(0)}
+                </dd>
+              </div>
+            </dl>
+          </Panel>
+          <Panel title="Details" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
+            <dl className="m-0 flex flex-col px-5 py-1.5">
               {[
                 ['Contact', c.contact_name ?? '—', false],
                 ['Phone', c.phone ?? '—', true],
                 ['Email', c.email ?? '—', false],
                 ['TIN', c.tin ?? '—', true],
-                ['Customer since', since, false],
+                ['Customer since', sinceShort, false],
               ].map(([k, v, mono], i) => (
                 <div key={String(k)} className={`flex items-center justify-between gap-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
                   <dt className="text-14 text-text-secondary">{k}</dt>

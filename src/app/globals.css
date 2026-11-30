@@ -161,14 +161,31 @@ select:-webkit-autofill:focus {
   border-bottom: 1px solid var(--border);
 }
 
-/* The drawer's close button, at the top right: a bordered 34px square. */
+/* A drawer's head holds the title and, under it, what the panel does
+   (SidePanel's description); the close button stays at the top right. */
+.ant-drawer-header,
+.ant-drawer-header-title {
+  align-items: flex-start;
+}
+
+/* The drawer's close button, at the top right: a bordered 40px square. */
 .ant-drawer .ant-drawer-close {
-  width: 34px;
-  height: 34px;
-  margin: 0;
+  width: var(--size-icon-button);
+  height: var(--size-icon-button);
+  margin: 0 0 0 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--text-secondary);
+}
+
+/* Drawer body and footer on the head's 28px edge; the footer's buttons sit
+   in a 75px band. */
+.ant-drawer .ant-drawer-body {
+  padding: 24px 28px;
+}
+
+.ant-drawer .ant-drawer-footer {
+  padding: 14px 28px;
 }
 
 /* antd pads the whole dialog too, which put a dialog's title 28px in from its
@@ -201,6 +218,29 @@ select:-webkit-autofill:focus {
   line-height: 30px;
   font-weight: 600;
   letter-spacing: var(--tracking-n10);
+}
+
+/* Segmented: the page filter has a hairline round its track, and the chosen
+   item reads semibold. In a drawer it is the form size: 44px, 4px round 36px
+   items, 14px labels, no hairline (a small one keeps its size). */
+.ant-segmented {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.ant-segmented .ant-segmented-item-selected,
+.ant-segmented .ant-segmented-item-selected-text {
+  font-weight: 600;
+}
+
+.ant-drawer .ant-segmented:not(.ant-segmented-sm) {
+  padding: 4px;
+  box-shadow: none;
+}
+
+.ant-drawer .ant-segmented:not(.ant-segmented-sm) .ant-segmented-item-label {
+  min-height: 36px;
+  line-height: 36px;
+  font-size: var(--text-14);
 }
 
 /* Tags: antd's preset colour names map onto the design's status chips (tint
