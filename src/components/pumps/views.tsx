@@ -611,11 +611,14 @@ export function AddPointModal({
   open,
   onClose,
   onDone,
+  onConnectCharger,
 }: {
   stationId: string;
   open: boolean;
   onClose: () => void;
   onDone: () => void;
+  /** Switches to "Connect a charger", for a charger that talks to Relai over OCPP. */
+  onConnectCharger?: () => void;
 }) {
   const [number, setNumber] = useState<number | null>(null);
   const [product, setProduct] = useState<ProductType[]>(DEFAULT_PUMP_PRODUCTS);
@@ -673,6 +676,15 @@ export function AddPointModal({
       <div className="flex flex-col gap-4">
         {problem ? <Banner tone="danger" title={problem} /> : null}
         <PumpProductField id="pt-product" value={product} onChange={setProduct} />
+        {ev && onConnectCharger ? (
+          <Banner
+            tone="info"
+            title="Does this charger connect to Relai?"
+            action={{ label: 'Connect a charger', onClick: onConnectCharger }}
+          >
+            A charger with OCPP settings reports its own status here. Add it with Connect a charger instead. This form is for a charger the attendants record by hand.
+          </Banner>
+        ) : null}
         <div className="flex flex-col gap-2">
           <label htmlFor="pt-number" className="text-13 font-medium text-text-secondary">
             Number

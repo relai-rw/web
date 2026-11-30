@@ -250,7 +250,20 @@ export default function PumpsPage() {
         attendant entered.
       </p>
 
-      <AddPointModal stationId={stationId} open={adding} onClose={() => setAdding(false)} onDone={done} />
+      <AddPointModal
+        stationId={stationId}
+        open={adding}
+        onClose={() => setAdding(false)}
+        onDone={done}
+        onConnectCharger={
+          canManage
+            ? () => {
+                setAdding(false);
+                setAddingCharger(true);
+              }
+            : undefined
+        }
+      />
       <StartMaintenanceModal point={starting} onClose={() => setStarting(null)} onDone={done} />
       <EndMaintenanceModal point={ending} onClose={() => setEnding(null)} onDone={done} />
       <MaintenanceLogDrawer stationId={stationId} open={log} onClose={() => setLog(false)} />
