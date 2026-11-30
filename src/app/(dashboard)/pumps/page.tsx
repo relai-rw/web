@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Segmented } from 'antd';
-import { Plus } from 'lucide-react';
+import { MessageSquareWarning, Plus } from 'lucide-react';
 import { Banner, Button, PageHeader, Panel } from '@/components/ui';
 import { PanelError } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { getPoints, type Point } from '@/components/pumps/data';
 import { getCurrent } from '@/components/prices/data';
+import { getIssues, openText } from '@/components/issues/data';
 import { pumpProducts } from '@/lib/product-types';
 import {
   AddPointModal,
@@ -30,7 +32,11 @@ export default function PumpsPage() {
   const canAdd = canManage || role === 'SUPERADMIN';
   const stationId = currentStation?.id ?? null;
 
+  const router = useRouter();
   const points = usePolled(stationId, () => getPoints(stationId!), 30_000);
+  // What attendants reported and nobody has resolved, so a broken pump is seen here too.
+  const issues = usePolled(stationId, () => getIssues(stationId!, 'active', 50), 60_000);
+  const reported = (issues.data?.data ?? []).filter((i) => i.stationId === stationId);
   // A dual pump's live row prices only its first fuel; the other comes from the station's prices.
   const dual = (points.data ?? []).some((p) => pumpProducts(p).length > 1);
   const current = usePolled(dual ? stationId : null, () => getCurrent(stationId!), 60_000);
@@ -99,6 +105,20 @@ export default function PumpsPage() {
       />
 
       <MaintenanceBanners points={all} now={now} onLog={() => setLog(true)} />
+      {reported.length ? (
+        <Banner
+          tone="info"
+          icon={MessageSquareWarning}
+          title={`${openText(reported.length)} from attendants`}
+          action={{ label: 'See issues', onClick: () => router.push('/issues') }}
+        >
+          {reported
+            .slice(0, 3)
+            .map((i) => `${i.placeLabel}: ${i.categoryLabel.toLowerCase()}`)
+            .join('; ')}
+          {reported.length > 3 ? `; and ${reported.length - 3} more` : ''}.
+        </Banner>
+      ) : null}
       {points.error && points.data ? (
         <Banner tone="warning" title="Showing the last status received; the latest could not be loaded." />
       ) : null}
