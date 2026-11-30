@@ -56,6 +56,8 @@ export interface ChargePoint {
   /** The charge point ID the charger sends when it connects. */
   ocpp_identity: string;
   status: 'active' | 'retired';
+  /** Testing only: the charger may connect without a password (browser simulators cannot send one). */
+  allow_no_password?: boolean;
   vendor: string | null;
   model: string | null;
   serial_number: string | null;
@@ -139,6 +141,10 @@ export const sendCommand = (id: string, command: ChargerCommand, connector?: num
 
 export const renameChargePoint = (id: string, name: string) =>
   api.patch(`/charge-points/${id}`, { name }).then((r) => r.data as ChargePoint);
+
+/** Testing only: accept the charger when it sends no password, as browser simulators cannot send one. */
+export const setAllowNoPassword = (id: string, allow: boolean) =>
+  api.patch(`/charge-points/${id}`, { allow_no_password: allow }).then((r) => r.data as ChargePoint);
 
 export const retireChargePoint = (id: string) => api.delete(`/charge-points/${id}`).then((r) => r.data as ChargePoint);
 
