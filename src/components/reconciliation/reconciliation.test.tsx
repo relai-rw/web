@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { PaymentTable, PumpTable, ResolvePanel, expectedNote } from './views';
+import { PaymentTable, PumpTable, ResolvePanel, expectedNote, paymentMeta } from './views';
 import type { PumpLine, PumpShifts, Report } from './types';
 
 const line = (over: Partial<PumpLine>): PumpLine => ({
@@ -185,6 +185,34 @@ describe('PaymentTable', () => {
     // The design's words: the amount column and the first line of the working.
     expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeTruthy();
     expect(screen.getByText('Metered volume × list price')).toBeTruthy();
+  });
+
+  it('marks sales on account as not in the till: they are invoiced later', () => {
+    render(
+      <PaymentTable
+        report={{
+          ...report([]),
+          paymentBreakdown: [
+            { method: 'CASH', count: 3, amount: 9000, prepaid: false },
+            { method: 'INVOICE', count: 4, amount: 412000, prepaid: false, onAccount: true },
+          ],
+        }}
+      />,
+    );
+    const onAccount = screen.getByRole('row', { name: /On account/ });
+    expect(within(onAccount).getByText('No · invoiced later')).toBeTruthy();
+    expect(within(onAccount).getByText('412,000')).toBeTruthy();
+    expect(screen.getByText('Sales on account are invoiced to the customer later; they are not cash in the till')).toBeTruthy();
+  });
+
+  it('says which rows are not in the till', () => {
+    const cash = { method: 'CASH', count: 1, amount: 1000 };
+    const balance = { method: 'ACCOUNT', count: 1, amount: 1000, prepaid: true };
+    const account = { method: 'INVOICE', count: 1, amount: 1000, onAccount: true };
+    expect(paymentMeta([cash], false)).toBe('What was recorded against each way of paying');
+    expect(paymentMeta([cash, balance], false)).toMatch(/^Balance and voucher payments were paid for in advance/);
+    expect(paymentMeta([cash], true)).toMatch(/^Balance and voucher payments were paid for in advance/);
+    expect(paymentMeta([cash, balance, account], true)).toMatch(/sales on account are invoiced later; none of them is cash in the till$/);
   });
 
   it('keeps the plain table for a day without cards or vouchers', () => {

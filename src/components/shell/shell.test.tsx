@@ -18,7 +18,7 @@ describe('navFor', () => {
     expect(labels('MANAGER', 'company')).toEqual([
       'Main: Overview, Transactions',
       'Operations: Reconciliation, Tax and EBM, Pumps and chargers, Issues, Stock, Attendants, Prices',
-      'Customers: Customers, Vouchers',
+      'Customers: Customers, Vouchers, Invoices',
       'System: Notifications, Settings',
     ]);
     expect(labels('ADMIN', 'company')[1]).toBe('Operations: Reconciliation, Tax and EBM, Pumps and chargers, Issues, Stock, Attendants, Prices');
