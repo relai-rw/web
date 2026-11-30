@@ -3,6 +3,7 @@ import {
   Activity,
   Bell,
   Building2,
+  FileText,
   Fuel,
   LayoutDashboard,
   MapPin,
@@ -59,6 +60,7 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
         label: 'System',
         items: [
           { href: '/admin/sync-health', label: 'Sync health', icon: Activity },
+          { href: '/admin/tax-types', label: 'Tax types', icon: FileText },
           { href: '/admin/audit', label: 'Audit log', icon: ScrollText },
           { href: '/settings', label: 'Settings', icon: Settings },
         ],
@@ -83,6 +85,10 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
       label: 'Operations',
       items: [
         { href: '/reconciliation', label: 'Reconciliation', icon: Scale, count: 'review' },
+        // VAT and RRA's EBM receipts, for the people who run the company or a station.
+        ...(user.role === 'ADMIN' || user.role === 'MANAGER'
+          ? [{ href: '/tax', label: 'Tax and EBM', icon: FileText }]
+          : []),
         { href: '/pumps', label: 'Pumps and chargers', icon: Fuel },
         { href: '/stock', label: 'Stock', icon: Warehouse },
         { href: '/attendants', label: 'Attendants', icon: Users },
