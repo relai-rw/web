@@ -9,6 +9,7 @@ import {
   MapPin,
   MessageSquareWarning,
   ReceiptText,
+  Receipt,
   Scale,
   ScrollText,
   Settings,
@@ -108,6 +109,8 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
             items: [
               { href: '/customers', label: 'Customers', icon: IdCard },
               { href: '/vouchers', label: 'Vouchers', icon: Ticket },
+              // Sales on account, billed weekly or monthly: managers read, company admins act.
+              { href: '/invoices', label: 'Invoices', icon: Receipt },
             ],
           },
         ]

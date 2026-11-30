@@ -83,7 +83,7 @@ export interface RecentSale {
   unit: string;
   product_type: string;
   total_amount: number;
-  /** CASH, MOMO or CARD, or ACCOUNT (a prepaid balance) and VOUCHER, with the rest in other_method. */
+  /** CASH, MOMO or CARD; ACCOUNT (a prepaid balance) and VOUCHER, with the rest in other_method; or INVOICE (on account, billed later). */
   payment_method: string;
   other_amount?: number | null;
   other_method?: string | null;

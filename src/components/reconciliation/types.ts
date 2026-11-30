@@ -45,8 +45,11 @@ export interface Report {
   expectedBasis: 'metered' | 'sales' | 'mixed';
   status: 'BALANCED' | 'DISCREPANCY';
   pumpBreakdown: PumpLine[];
-  /** prepaid: paid before the sale (a balance or a prepaid voucher), not cash in the till. */
-  paymentBreakdown: Array<{ method: string; count: number; amount: number; prepaid?: boolean }>;
+  /**
+   * prepaid: paid before the sale (a balance or a prepaid voucher). onAccount: billed
+   * after it, on an invoice (INVOICE). Neither is cash in the till.
+   */
+  paymentBreakdown: Array<{ method: string; count: number; amount: number; prepaid?: boolean; onAccount?: boolean }>;
   /** RWF taken off list prices by membership cards and promo vouchers; absent on older reports. */
   discounts?: { total: number; card: number; promo: number; card_sales: number; promo_sales: number };
   /** Sales paid two ways; each part is in its own payment row. */

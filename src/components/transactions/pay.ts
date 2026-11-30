@@ -5,6 +5,8 @@ export const PAY: Record<string, string> = {
   CARD: 'Card',
   ACCOUNT: 'Prepaid balance',
   VOUCHER: 'Voucher',
+  // Postpaid: the customer is billed for it later, on an invoice.
+  INVOICE: 'On account',
 };
 
 export const PAY_DOT: Record<string, string> = {
@@ -13,6 +15,7 @@ export const PAY_DOT: Record<string, string> = {
   CARD: 'bg-pay-card',
   ACCOUNT: 'bg-pay-account',
   VOUCHER: 'bg-pay-voucher',
+  INVOICE: 'bg-chart-6',
 };
 
 /** "MoMo", or "Balance + MoMo" for a sale paid two ways. */

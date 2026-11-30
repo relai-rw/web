@@ -109,6 +109,32 @@ describe('SaleDrawer', () => {
   });
 });
 
+describe('SaleDrawer on account', () => {
+  const onAccount = (over: Partial<Sale> = {}) =>
+    sale({ payment_method: 'INVOICE', prepaid_amount: 0, other_amount: 0, other_method: null, invoice_id: null, ...over });
+
+  it('says a sale on account is not invoiced yet', () => {
+    render(<SaleDrawer sale={onAccount()} canFlag onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(within(detail('Payment')).getByText('On account')).toBeTruthy();
+    expect(within(detail('Invoice')).getByText('Not invoiced yet')).toBeTruthy();
+    expect(screen.queryByText('Paid in advance')).toBeNull();
+    expect(screen.queryByText(/refunds the balance/)).toBeNull();
+  });
+
+  it('links to the invoice it is on', () => {
+    render(<SaleDrawer sale={onAccount({ invoice_id: 'i1' })} canFlag onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(within(detail('Invoice')).getByRole('link', { name: 'Open the invoice' }).getAttribute('href')).toBe('/invoices?invoice=i1');
+  });
+
+  it('names the payment On account in lists and filters', async () => {
+    const { PAY, payLabel } = await import('./pay');
+    const { isPaymentFilter } = await import('@/lib/links');
+    expect(PAY.INVOICE).toBe('On account');
+    expect(payLabel({ payment_method: 'INVOICE', other_amount: 0, other_method: null })).toBe('On account');
+    expect(isPaymentFilter('INVOICE')).toBe(true);
+  });
+});
+
 describe('discountPerUnit', () => {
   it('is the list price less the price paid, per litre or kWh', () => {
     expect(discountPerUnit({ list_unit_price: 1633, unit_price: 1613, discount_amount: 400, quantity: 20, unit: 'L' })).toBe('20 RWF/L');

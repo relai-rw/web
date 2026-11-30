@@ -183,6 +183,7 @@ const PAY: Record<string, { label: string; color: string }> = {
   CARD: { label: 'Card', color: 'var(--pay-card)' },
   ACCOUNT: { label: 'Prepaid balance', color: 'var(--pay-account)' },
   VOUCHER: { label: 'Voucher', color: 'var(--pay-voucher)' },
+  INVOICE: { label: 'On account', color: 'var(--chart-6)' },
 };
 const payOf = (method: string) => PAY[method] ?? { label: method, color: 'var(--text-muted)' };
 
