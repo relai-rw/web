@@ -241,7 +241,7 @@ export function PumpsPanel({ pumps, loading, error, onRetry }: { pumps: LivePump
         // One line per point, as the design draws it. Names keep one width so the
         // tags line up; statuses line up on their right edge only, which leaves room
         // for a dual pump's two tags. Explicit roles keep it a table for assistive
-        // tech once the rows are flex. In a narrower panel the status and figure wrap.
+        // tech once the rows are flex. What does not fit wraps to the right of a second line.
         <table role="table" className="block w-full">
           <caption className="sr-only">Pumps and chargers now, with what each has dispensed today</caption>
           <thead role="rowgroup" className="sr-only">
@@ -257,14 +257,14 @@ export function PumpsPanel({ pumps, loading, error, onRetry }: { pumps: LivePump
               const s = LIVE[p.status];
               const pad = i === 0 ? 'pb-1.75' : i === list.length - 1 ? 'pt-1.75' : 'py-1.75';
               return (
-                <tr key={p.id} role="row" className={cx(pad, 'flex flex-wrap items-center gap-x-1.5 gap-y-1')}>
+                <tr key={p.id} role="row" className={cx(pad, 'flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1')}>
                   <th role="rowheader" scope="row" className="min-w-16.5 p-0 text-left text-14 font-semibold whitespace-nowrap text-text">
                     {pointLabel(p.pump_number, p.product_type)}
                   </th>
-                  <td role="cell" className="p-0">
+                  <td role="cell" className="mr-auto p-0">
                     <ProductTags types={pumpProducts(p)} size="sm" />
                   </td>
-                  <td role="cell" className="ml-auto p-0">
+                  <td role="cell" className="p-0">
                     <StatusChip tone={s.tone} icon={s.icon}>
                       {s.label}
                     </StatusChip>
