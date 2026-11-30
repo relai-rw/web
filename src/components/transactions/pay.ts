@@ -1,0 +1,22 @@
+/** How a sale was paid, in words, and its dot colour. */
+export const PAY: Record<string, string> = {
+  CASH: 'Cash',
+  MOMO: 'MoMo',
+  CARD: 'Card',
+  ACCOUNT: 'Prepaid balance',
+  VOUCHER: 'Voucher',
+};
+
+export const PAY_DOT: Record<string, string> = {
+  CASH: 'bg-pay-cash',
+  MOMO: 'bg-pay-momo',
+  CARD: 'bg-pay-card',
+  ACCOUNT: 'bg-pay-account',
+  VOUCHER: 'bg-pay-voucher',
+};
+
+/** "MoMo", or "Balance + MoMo" for a sale paid two ways. */
+export function payLabel(s: { payment_method: string; other_amount?: number | null; other_method?: string | null }): string {
+  const main = s.payment_method === 'ACCOUNT' ? 'Balance' : (PAY[s.payment_method] ?? s.payment_method);
+  return s.other_amount && s.other_method ? `${main} + ${PAY[s.other_method] ?? s.other_method}` : main;
+}

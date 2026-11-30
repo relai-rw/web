@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { App, Drawer, Input, Select } from 'antd';
+import { SidePanel } from '@/components/ui/SidePanel';
 import { ChevronLeft, Eye, KeyRound, MailPlus, Search, Trash2, UserPlus, UserX } from 'lucide-react';
 import api from '@/lib/api';
 import ExportButton from '@/components/ExportButton';
@@ -411,11 +412,11 @@ function InviteUserDrawer({
   };
 
   return (
-    <Drawer
+    <SidePanel
       open={open}
       onClose={onClose}
-      size={460}
       title="Invite user"
+      description="They get an email with a link to set their own password. Attendants are added from the Attendants page, with a phone number and PIN."
       footer={
         <div className="flex gap-2.5 py-1">
           <Button kind="ghost" onClick={onClose}>
@@ -428,10 +429,6 @@ function InviteUserDrawer({
       }
     >
       <form id="invite-user" onSubmit={submit} noValidate className="flex flex-col gap-5">
-        <p className="m-0 text-14 text-text-secondary">
-          They get an email with a link to set their own password. Attendants are added from the Attendants page, with a
-          phone number and PIN.
-        </p>
         {problem ? <Banner tone="danger" title={problem} /> : null}
         <div className="flex flex-col gap-2">
           <label htmlFor="iu-role" className="text-13 font-medium text-text-secondary">
@@ -486,7 +483,7 @@ function InviteUserDrawer({
           hint="They sign in with this address."
         />
       </form>
-    </Drawer>
+    </SidePanel>
   );
 }
 

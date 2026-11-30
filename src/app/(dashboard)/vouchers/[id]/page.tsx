@@ -1,21 +1,26 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Input, Select } from 'antd';
-import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Hourglass, Printer, ReceiptText, Search, Ticket } from 'lucide-react';
+import { Ban, CalendarPlus, Hourglass, Printer, ReceiptText, Search, Ticket } from 'lucide-react';
 import ExportButton from '@/components/ExportButton';
-import { Banner, Button, KpiTile, PageHeader, Panel } from '@/components/ui';
+import { Banner, Button, KpiTile, PageHeader, Panel, TableCard, TableFooter } from '@/components/ui';
 import { PanelError, PanelSkeleton, num, rwf } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { useShellCrumb } from '@/components/shell/AppShell';
-import api from '@/lib/api';
 import { printVoucherSheet } from '@/components/customers/print';
+import { useCompanyName } from '@/components/customers/views';
 import { batchValue, getBatch, voidUnused, voidVoucher, type Voucher } from '@/components/vouchers/types';
-import { BATCH_STATE, ExtendDrawer, KindChip, VoidDrawer, VouchersTable, dayLabel } from '@/components/vouchers/views';
+import { ExtendDrawer, KindChip, VoidDrawer, VouchersTable, dayLabel, voidedNote } from '@/components/vouchers/views';
 import { useAuthStore } from '@/store/auth-store';
 
 const PAGE = 25;
+
+/** "31 Dec": a day this side of the batch's expiry, without the year the header already gives. */
+const shortDay = (ymdDay: string) =>
+  new Date(`${ymdDay}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 
 export default function BatchPage() {
   return (
@@ -40,21 +45,9 @@ function BatchView() {
   const [failure, setFailure] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [page, setPage] = useState(1);
-  const [companyName, setCompanyName] = useState('');
+  const companyName = useCompanyName(user?.companyId);
   const b = batch.data;
   useShellCrumb(b?.name);
-
-  useEffect(() => {
-    if (!user?.companyId) return;
-    let live = true;
-    api
-      .get(`/companies/${user.companyId}`)
-      .then((r) => live && setCompanyName(String((r.data as { name?: string }).name ?? '')))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [user?.companyId]);
 
   if (batch.error && !b) {
     return (
@@ -104,7 +97,13 @@ function BatchView() {
       setPrinting(false);
     }
   };
-  const s = BATCH_STATE[b.state];
+  const usedAt = new Set(b.vouchers.filter((v) => v.status === 'used' && v.station).map((v) => v.station)).size;
+  const copy = (v: Voucher) => {
+    void navigator.clipboard
+      ?.writeText(v.code)
+      .then(() => (setNotice(`Code ${v.code} copied.`), setFailure(null)))
+      .catch(() => setFailure('The code could not be copied. Select it in the list instead.'));
+  };
 
   return (
     <>
@@ -158,9 +157,25 @@ function BatchView() {
           value={b.kind === 'prepaid' ? num(Number(b.value)) : batchValue(b)}
           delta={{ text: b.kind === 'prepaid' ? `${num(b.count)} × ${rwf(Number(b.face_value))}${b.payment_reference ? `, ${b.payment_reference}` : ''}` : 'Off one sale per voucher', direction: 'flat' }}
         />
-        <KpiTile label="Used" icon={ReceiptText} value={num(b.used)} delta={{ text: `RWF ${num(b.used_value)} ${b.kind === 'prepaid' ? 'paid' : 'off'}`, direction: 'flat' }} />
-        <KpiTile label="Left" icon={Hourglass} value={num(b.unused)} delta={{ text: b.kind === 'prepaid' ? `RWF ${num(b.state === 'expired' ? b.expired_value : b.value_left)} ${b.state === 'expired' ? 'expired' : `until ${dayLabel(b.expires_on)}`}` : `Until ${dayLabel(b.expires_on)}`, direction: 'flat' }} />
-        <KpiTile label="Voided" icon={Ban} value={num(b.voided)} delta={{ text: s.label, direction: 'flat' }} />
+        <KpiTile
+          label="Used"
+          icon={ReceiptText}
+          value={num(b.used)}
+          delta={{ text: `RWF ${num(b.used_value)} ${b.kind === 'prepaid' ? '' : 'off '}at ${usedAt} ${usedAt === 1 ? 'station' : 'stations'}`, direction: 'flat' }}
+        />
+        <KpiTile
+          label="Left"
+          icon={Hourglass}
+          value={num(b.unused)}
+          delta={{
+            text:
+              b.kind === 'prepaid'
+                ? `RWF ${num(b.state === 'expired' ? b.expired_value : b.value_left)} ${b.state === 'expired' ? `expired ${shortDay(b.expires_on)}` : `until ${shortDay(b.expires_on)}`}`
+                : `${b.state === 'expired' ? 'Expired' : 'Until'} ${shortDay(b.expires_on)}`,
+            direction: 'flat',
+          }}
+        />
+        <KpiTile label="Voided" icon={Ban} value={num(b.voided)} delta={{ text: voidedNote(b.vouchers), direction: 'flat' }} />
       </section>
 
       <div role="search" aria-label="Filter vouchers" className="flex flex-wrap items-center gap-3">
@@ -171,24 +186,20 @@ function BatchView() {
         </span>
       </div>
 
-      <Panel title="Vouchers" meta={`${vouchers.length} of ${b.vouchers.length}${b.customer?.name ? ` · for ${b.customer.name}` : ''}`} padded={false}>
-        <VouchersTable vouchers={shown} canManage={canManage} onVoid={setVoiding} now={now} />
-        {vouchers.length > PAGE ? (
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3">
-            <p className="m-0 text-13 text-text-secondary" aria-live="polite">
-              Showing {num((current - 1) * PAGE + 1)} to {num(Math.min(current * PAGE, vouchers.length))} of {num(vouchers.length)}
-            </p>
-            <div className="flex gap-2">
-              <Button icon={ChevronLeft} disabled={current <= 1} onClick={() => setPage(current - 1)}>
-                Previous
-              </Button>
-              <Button icon={ChevronRight} disabled={current >= pages} onClick={() => setPage(current + 1)}>
-                Next
-              </Button>
-            </div>
-          </footer>
+      <TableCard label={`Vouchers${b.customer?.name ? ` for ${b.customer.name}` : ''}`}>
+        <VouchersTable vouchers={shown} canManage={canManage} onVoid={setVoiding} onCopy={copy} now={now} />
+        {vouchers.length ? (
+          <TableFooter
+            count={shown.length}
+            total={vouchers.length}
+            of={b.vouchers.length}
+            noun={['voucher', 'vouchers']}
+            page={current}
+            pageSize={PAGE}
+            onPage={setPage}
+          />
         ) : null}
-      </Panel>
+      </TableCard>
 
       {canManage ? (
         <>
