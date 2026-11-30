@@ -7,6 +7,7 @@ import {
   Fuel,
   LayoutDashboard,
   MapPin,
+  MessageSquareWarning,
   ReceiptText,
   Scale,
   ScrollText,
@@ -30,7 +31,7 @@ export interface NavLink {
   /** Paths that also select this item, beyond href and its sub-paths. */
   match?: string[];
   /** Which count, if any, the item shows. */
-  count?: 'review' | 'unread';
+  count?: 'review' | 'unread' | 'issues';
 }
 
 export interface NavGroup {
@@ -90,6 +91,8 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
           ? [{ href: '/tax', label: 'Tax and EBM', icon: FileText }]
           : []),
         { href: '/pumps', label: 'Pumps and chargers', icon: Fuel },
+        // What attendants report from the app: a broken pump, a charger that stops, a power cut.
+        { href: '/issues', label: 'Issues', icon: MessageSquareWarning, count: 'issues' },
         { href: '/stock', label: 'Stock', icon: Warehouse },
         { href: '/attendants', label: 'Attendants', icon: Users },
         { href: '/fuel-prices', label: 'Prices', icon: Tag },

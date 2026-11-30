@@ -17,16 +17,16 @@ describe('navFor', () => {
   it('gives a station the design’s groups, with Company for company admins only', () => {
     expect(labels('MANAGER', 'company')).toEqual([
       'Main: Overview, Transactions',
-      'Operations: Reconciliation, Tax and EBM, Pumps and chargers, Stock, Attendants, Prices',
+      'Operations: Reconciliation, Tax and EBM, Pumps and chargers, Issues, Stock, Attendants, Prices',
       'Customers: Customers, Vouchers',
       'System: Notifications, Settings',
     ]);
-    expect(labels('ADMIN', 'company')[1]).toBe('Operations: Reconciliation, Tax and EBM, Pumps and chargers, Stock, Attendants, Prices');
+    expect(labels('ADMIN', 'company')[1]).toBe('Operations: Reconciliation, Tax and EBM, Pumps and chargers, Issues, Stock, Attendants, Prices');
     expect(labels('ADMIN', 'company')[3]).toBe('System: Notifications, Company, Settings');
     // The platform admin reads customers from a company's page, not a station's sidebar.
     expect(labels('SUPERADMIN', 'company')[2]).toBe('System: Notifications, Platform, Settings');
     // Tax and EBM is the company's; the platform admin has Tax types on the platform.
-    expect(labels('SUPERADMIN', 'company')[1]).toBe('Operations: Reconciliation, Pumps and chargers, Stock, Attendants, Prices');
+    expect(labels('SUPERADMIN', 'company')[1]).toBe('Operations: Reconciliation, Pumps and chargers, Issues, Stock, Attendants, Prices');
   });
 
   it('gives the platform its own groups', () => {

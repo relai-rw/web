@@ -7,6 +7,7 @@ import {
   Info,
   KeyRound,
   LogOut,
+  MessageSquareWarning,
   TrendingDown,
   TriangleAlert,
   type LucideIcon,
@@ -22,7 +23,7 @@ export interface NotificationKind {
 
 /**
  * What each notification type the API sends is called on screen. The console
- * receives the first six; `reconciliation_flag` goes to attendants. The four
+ * receives the first seven; `reconciliation_flag` goes to attendants. The four
  * upper-case types are from before the API named its own, and only old rows
  * carry them.
  */
@@ -33,6 +34,7 @@ const KINDS: Record<string, NotificationKind> = {
   station_dormant: { label: 'Quiet station', icon: TrendingDown, tone: 'warning' },
   pump_inactivity: { label: 'Idle pump', icon: Fuel, tone: 'info' },
   pin_reset_request: { label: 'PIN request', icon: KeyRound, tone: 'info' },
+  issue_reported: { label: 'Issue reported', icon: MessageSquareWarning, tone: 'warning' },
   reconciliation_flag: { label: 'Flagged sale', icon: Flag, tone: 'warning' },
   ALERT: { label: 'Alert', icon: TriangleAlert, tone: 'danger' },
   WARNING: { label: 'Warning', icon: TriangleAlert, tone: 'warning' },
@@ -46,6 +48,7 @@ export const kindOf = (type: string | null | undefined): NotificationKind => (ty
 
 /** The kinds a manager or admin can filter by, in the order they matter. */
 export const FILTER_KINDS = [
+  'issue_reported',
   'reconciliation_discrepancy',
   'shift_overtime',
   'shift_early_end',
