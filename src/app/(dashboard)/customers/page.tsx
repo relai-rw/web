@@ -5,12 +5,15 @@ import { useRouter } from 'next/navigation';
 import { Input, Select } from 'antd';
 import { BadgePercent, IdCard, Plus, ReceiptText, Search, Wallet } from 'lucide-react';
 import ExportButton from '@/components/ExportButton';
-import { Banner, Button, KpiTile, PageHeader, Panel } from '@/components/ui';
+import { Banner, Button, KpiTile, PageHeader, TableCard, TableFooter } from '@/components/ui';
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { listCustomers, discountWords } from '@/components/customers/types';
-import { AddCustomerDrawer, CustomersTable, STATE } from '@/components/customers/views';
+import { AddCustomerDrawer, CustomersTable, STATE, useCodeMatch, useCompanyName } from '@/components/customers/views';
 import { useAuthStore } from '@/store/auth-store';
+
+/** Rows per page. */
+const PAGE = 10;
 
 export default function CustomersPage() {
   return (
@@ -34,23 +37,32 @@ function CustomersView() {
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
+  const [page, setPage] = useState(1);
   const list = usePolled(user?.companyId ?? 'company', () => listCustomers(), 60_000);
+  const companyName = useCompanyName(user?.companyId);
+  // A card code finds the card's customer; names, contacts and phones match as typed.
+  const code = useCodeMatch(search);
+  const cardOwner = code?.kind === 'card' ? code.customer?.id : undefined;
 
   const all = list.data?.data ?? [];
   const term = search.trim().toLowerCase();
   const rows = all.filter(
     (r) =>
-      (!term || [r.name, r.contact_name, r.phone].some((v) => (v ?? '').toLowerCase().includes(term))) &&
+      (!term || r.id === cardOwner || [r.name, r.contact_name, r.phone].some((v) => (v ?? '').toLowerCase().includes(term))) &&
       (!status || (status === 'low_balance' ? r.state === 'low_balance' || r.state === 'empty' : r.status === status)),
   );
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const current = Math.min(page, pages);
+  const shown = rows.slice((current - 1) * PAGE, current * PAGE);
   const t = list.data?.totals;
-  const month = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'Africa/Kigali' }).format(new Date()).toUpperCase();
+  const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'Africa/Kigali' }).format(new Date());
+  const month = monthName.toUpperCase();
 
   return (
     <>
       <PageHeader
         title="Customers"
-        description="Cards, a discount per litre and a prepaid balance · valid at every station of the company"
+        description={`Cards, a discount per litre and a prepaid balance · valid at every ${companyName ? `${companyName} station` : 'station of the company'}`}
         actions={
           <>
             <ExportButton
@@ -98,7 +110,10 @@ function CustomersView() {
           icon={BadgePercent}
           prefix="RWF"
           value={t ? num(t.month_discount) : '…'}
-          delta={{ text: t && t.month_quantity ? `${num(t.month_discount / t.month_quantity)} RWF per unit on average` : 'None yet this month', direction: 'flat' }}
+          delta={{
+            text: t && t.month_quantity ? `On ${num(t.month_quantity)} L and kWh, ${num(t.month_discount / t.month_quantity)} RWF per unit on average` : 'None yet this month',
+            direction: 'flat',
+          }}
         />
       </section>
 
@@ -106,16 +121,16 @@ function CustomersView() {
         <Input
           aria-label="Search customers"
           prefix={<Search size={16} aria-hidden className="text-text-muted" />}
-          placeholder="Search name, contact or phone"
+          placeholder="Search name, phone or card code"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => (setSearch(e.target.value), setPage(1))}
           allowClear
           className="w-80"
         />
         <Select
           aria-label="Status"
           value={status}
-          onChange={setStatus}
+          onChange={(v) => (setStatus(v), setPage(1))}
           className="w-44"
           options={[
             { value: '', label: 'All statuses' },
@@ -126,7 +141,7 @@ function CustomersView() {
         />
       </div>
 
-      <Panel title="Customers" meta={list.data ? `${rows.length} of ${all.length}` : undefined} padded={false}>
+      <TableCard label="Customers">
         {list.error && !list.data ? (
           <div className="p-5">
             <PanelError message="Customers could not be loaded." onRetry={list.reload} />
@@ -140,11 +155,15 @@ function CustomersView() {
             {all.length ? 'No customer matches.' : canManage ? 'No customers yet. Add a company or person who buys fuel on account.' : 'No customers yet.'}
           </p>
         ) : (
-          <CustomersTable rows={rows} now={now} onOpen={(r) => router.push(`/customers/${r.id}`)} />
+          <>
+            <CustomersTable rows={shown} now={now} monthLabel={`${monthName} sales`} onOpen={(r) => router.push(`/customers/${r.id}`)} />
+            <TableFooter count={shown.length} total={rows.length} of={all.length} noun={['customer', 'customers']} page={current} pageSize={PAGE} onPage={setPage} />
+          </>
         )}
-      </Panel>
+      </TableCard>
 
       <AddCustomerDrawer
+        companyName={companyName}
         open={adding}
         onClose={() => setAdding(false)}
         onDone={(c) => {

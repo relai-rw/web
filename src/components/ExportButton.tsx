@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Dropdown } from 'antd';
-import { Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { themedColors } from '@/theme/tokens';
 
@@ -30,9 +30,13 @@ interface ExportButtonProps {
   filename: string;
   /** The button's text; "Export" unless the page names what it exports. */
   label?: string;
+  /** The button's icon; a download arrow unless the page names what it exports. */
+  icon?: LucideIcon;
+  /** Makes the PDF itself, for a document with its own layout (a statement), instead of the generic table. */
+  onPdf?: () => void;
 }
 
-export default function ExportButton({ data, columns, filename, label = 'Export' }: ExportButtonProps) {
+export default function ExportButton({ data, columns, filename, label = 'Export', icon = Download, onPdf }: ExportButtonProps) {
   const exportToExcel = async () => {
     const ExcelJS = await import('exceljs');
     const workbook = new ExcelJS.Workbook();
@@ -118,13 +122,13 @@ export default function ExportButton({ data, columns, filename, label = 'Export'
       key: 'pdf',
       icon: <FileText size={16} aria-hidden />,
       label: 'PDF',
-      onClick: exportToPdf,
+      onClick: onPdf ?? exportToPdf,
     },
   ];
 
   return (
     <Dropdown menu={{ items }} trigger={['click']}>
-      <Button icon={Download}>{label}</Button>
+      <Button icon={icon}>{label}</Button>
     </Dropdown>
   );
 }

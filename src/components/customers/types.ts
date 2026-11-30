@@ -165,3 +165,42 @@ export function discountWords(discounts: Discount[]): string {
   if (amounts.length === 1) return `${amounts[0]} ${unit} · ${discounts.map((d) => short[d.product_type] ?? d.product_type).join(', ')}`;
   return discounts.map((d) => `${short[d.product_type] ?? d.product_type} ${d.amount_per_unit}`).join(' · ');
 }
+
+/** GET /codes/:code, as much of it as a search needs: whose card, or which batch's voucher. */
+export type CodeMatch =
+  | { kind: 'card'; customer: { id: string; name: string } | null }
+  | { kind: 'voucher'; voucher: { code: string; batch_name: string | null } };
+
+/**
+ * A search term as a card or voucher code in its stored form ("MP3U-6CEY"), or
+ * null when it cannot be one: eight letters and digits, dash and case optional.
+ */
+export function codeFromSearch(term: string): string | null {
+  const flat = term.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return flat.length === 8 ? `${flat.slice(0, 4)}-${flat.slice(4)}` : null;
+}
+
+/**
+ * Whose card or which voucher a code is. Null when it is no code of this
+ * company, or the lookup fails: for a search, either way nothing matches.
+ */
+export const lookupCode = (code: string): Promise<CodeMatch | null> =>
+  api
+    .get(`/codes/${encodeURIComponent(code)}`)
+    .then((r) => r.data as CodeMatch)
+    .catch(() => null);
+
+/**
+ * "20 RWF/L off gasoline and diesel": a customer's discount as a phrase, the
+ * products with the same discount grouped.
+ */
+export function discountPhrase(discounts: Discount[], name: (product: string) => string): string {
+  if (!discounts.length) return 'no discount';
+  const groups = new Map<string, string[]>();
+  for (const d of discounts) {
+    const key = `${d.amount_per_unit} ${d.product_type.startsWith('EV') ? 'RWF/kWh' : 'RWF/L'}`;
+    groups.set(key, [...(groups.get(key) ?? []), name(d.product_type).toLowerCase()]);
+  }
+  const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+  return [...groups].map(([amount, products]) => `${amount} off ${list(products)}`).join(', ');
+}
