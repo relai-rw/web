@@ -17,7 +17,8 @@ import { saleTax, taxLabel } from '@/lib/tax';
 import { formatMeter, pointLabel, productChoices, productCode, productColor, productName } from '@/lib/product-types';
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
-import { PAY, STATUS, SaleDrawer, dateTime, payLabel, type Sale } from '@/components/transactions/SaleDrawer';
+import { STATUS, SaleDrawer, dateTime, type Sale } from '@/components/transactions/SaleDrawer';
+import { PAY, payLabel } from '@/components/transactions/pay';
 
 type Preset = 'today' | '7d' | '30d' | '90d';
 const PRESETS: Array<{ value: Preset; label: string; days: number }> = [
@@ -337,7 +338,7 @@ function TransactionsView() {
           allowClear
           value={attendant}
           onChange={setAttendant}
-          className="w-full sm:w-34"
+          className="w-full sm:w-37"
           showSearch
           optionFilterProp="label"
           options={attendants.map((a) => ({ value: a.id, label: a.name }))}
