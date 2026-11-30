@@ -19,9 +19,93 @@ const PDF_TABLE_PT = 8;
 const PDF_TITLE_PT = 16;
 const PDF_NOTE_PT = 10;
 
-interface ExportColumn {
+export interface ExportColumn {
   header: string;
   key: string;
+}
+
+export interface ExportFile {
+  data: object[];
+  columns: ExportColumn[];
+  filename: string;
+  /** The PDF's heading; "Relai Report" unless the page names what it exports. */
+  title?: string;
+}
+
+/** Writes the rows to an Excel workbook and downloads it. */
+export async function exportToExcel({ data, columns, filename }: ExportFile) {
+  const ExcelJS = await import('exceljs');
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet('Report');
+
+  worksheet.columns = columns.map((col) => ({
+    header: col.header,
+    key: col.key,
+    width: 20,
+  }));
+
+  worksheet.getRow(1).font = { bold: true, color: { argb: argb(BRAND['on-primary']) } };
+  worksheet.getRow(1).fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: argb(BRAND.primary) },
+  };
+
+  data.forEach((row) => {
+    const rowData: Record<string, unknown> = {};
+    const r = row as Record<string, unknown>;
+    columns.forEach((col) => {
+      rowData[col.key] = r[col.key] ?? '';
+    });
+    worksheet.addRow(rowData);
+  });
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${filename}.xlsx`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Writes the rows to a landscape PDF table and downloads it. */
+export async function exportToPdf({ data, columns, filename, title = 'Relai Report' }: ExportFile) {
+  const { default: jsPDF } = await import('jspdf');
+  const autoTable = (await import('jspdf-autotable')).default;
+
+  const doc = new jsPDF({ orientation: 'landscape' });
+
+  doc.setFontSize(PDF_TITLE_PT);
+  doc.setTextColor(...toRgb(BRAND.primary));
+  doc.text(title, 14, 15);
+
+  doc.setFontSize(PDF_NOTE_PT);
+  doc.setTextColor(...toRgb(BRAND['text-muted']));
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 22);
+
+  const headers = columns.map((c) => c.header);
+  const rows = data.map((row) =>
+    columns.map((col) => String((row as Record<string, unknown>)[col.key] ?? ''))
+  );
+
+  autoTable(doc, {
+    head: [headers],
+    body: rows,
+    startY: 28,
+    headStyles: {
+      fillColor: toRgb(BRAND.primary),
+      textColor: toRgb(BRAND['on-primary']),
+      fontStyle: 'bold',
+    },
+    alternateRowStyles: { fillColor: toRgb(BRAND.bg) },
+    styles: { fontSize: PDF_TABLE_PT, textColor: toRgb(BRAND.text) },
+  });
+
+  doc.save(`${filename}.pdf`);
 }
 
 interface ExportButtonProps {
@@ -30,95 +114,27 @@ interface ExportButtonProps {
   filename: string;
   /** The button's text; "Export" unless the page names what it exports. */
   label?: string;
+  /** The PDF's heading; "Relai Report" by default. */
+  title?: string;
+  /** Fetches the rows when the export is chosen, for lists longer than the page on screen; `data` is then unused. */
+  load?: () => Promise<object[]>;
 }
 
-export default function ExportButton({ data, columns, filename, label = 'Export' }: ExportButtonProps) {
-  const exportToExcel = async () => {
-    const ExcelJS = await import('exceljs');
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Report');
-
-    worksheet.columns = columns.map((col) => ({
-      header: col.header,
-      key: col.key,
-      width: 20,
-    }));
-
-    worksheet.getRow(1).font = { bold: true, color: { argb: argb(BRAND['on-primary']) } };
-    worksheet.getRow(1).fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: argb(BRAND.primary) },
-    };
-
-    data.forEach((row) => {
-      const rowData: Record<string, unknown> = {};
-      const r = row as Record<string, unknown>;
-      columns.forEach((col) => {
-        rowData[col.key] = r[col.key] ?? '';
-      });
-      worksheet.addRow(rowData);
-    });
-
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${filename}.xlsx`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const exportToPdf = async () => {
-    const { default: jsPDF } = await import('jspdf');
-    const autoTable = (await import('jspdf-autotable')).default;
-
-    const doc = new jsPDF({ orientation: 'landscape' });
-
-    doc.setFontSize(PDF_TITLE_PT);
-    doc.setTextColor(...toRgb(BRAND.primary));
-    doc.text('Relai Report', 14, 15);
-
-    doc.setFontSize(PDF_NOTE_PT);
-    doc.setTextColor(...toRgb(BRAND['text-muted']));
-    doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 22);
-
-    const headers = columns.map((c) => c.header);
-    const rows = data.map((row) =>
-      columns.map((col) => String((row as Record<string, unknown>)[col.key] ?? ''))
-    );
-
-    autoTable(doc, {
-      head: [headers],
-      body: rows,
-      startY: 28,
-      headStyles: {
-        fillColor: toRgb(BRAND.primary),
-        textColor: toRgb(BRAND['on-primary']),
-        fontStyle: 'bold',
-      },
-      alternateRowStyles: { fillColor: toRgb(BRAND.bg) },
-      styles: { fontSize: PDF_TABLE_PT, textColor: toRgb(BRAND.text) },
-    });
-
-    doc.save(`${filename}.pdf`);
-  };
+export default function ExportButton({ data, columns, filename, label = 'Export', title, load }: ExportButtonProps) {
+  const file = async (): Promise<ExportFile> => ({ data: load ? await load() : data, columns, filename, title });
 
   const items = [
     {
       key: 'excel',
       icon: <FileSpreadsheet size={16} aria-hidden />,
       label: 'Excel spreadsheet',
-      onClick: exportToExcel,
+      onClick: async () => exportToExcel(await file()),
     },
     {
       key: 'pdf',
       icon: <FileText size={16} aria-hidden />,
       label: 'PDF',
-      onClick: exportToPdf,
+      onClick: async () => exportToPdf(await file()),
     },
   ];
 
