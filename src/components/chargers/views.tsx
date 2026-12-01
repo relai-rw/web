@@ -72,6 +72,7 @@ import {
   type ConnectorProblems,
   type OcppMessage,
 } from './data';
+import { SessionNow, SessionsSection } from './sessions';
 
 const overline = 'font-mono text-10 font-medium tracking-p80 text-text-muted uppercase';
 const fieldLabel = 'text-13 font-medium text-text-secondary';
@@ -106,8 +107,9 @@ function Ago({ iso, now, never = 'Never' }: { iso: string | null; now: number; n
 /**
  * One OCPP charger on the Pumps and chargers page: whether it is online, when
  * it was last heard from, and each connector with what the charger says about
- * it. A connector's sales stay on its own numbered pump row, so its report and
- * maintenance are in its menu.
+ * it and the charge on it, live while it charges and with the amount to collect
+ * once it finishes. A connector's sales stay on its own numbered pump row, so
+ * its report and maintenance are in its menu.
  */
 export function ChargerCard({
   group,
@@ -190,6 +192,7 @@ export function ChargerCard({
                     {s.label}
                   </StatusChip>
                 </div>
+                {live ? <SessionNow session={c.session} /> : null}
                 <div className="flex min-h-8 items-center justify-between gap-3">
                   <span className="min-w-0 truncate text-12 text-text-muted">
                     {`Number ${c.pump_number}${row ? ` · ${formatMeter(row.today.quantity, 'KWH')} today` : ''}`}
@@ -778,8 +781,9 @@ const AFTER: Partial<Record<ChargerCommand, string>> = {
 };
 
 /**
- * One charger in full: what it reported about itself, its connectors, the
- * message log, and, for managers and company admins, commands and settings.
+ * One charger in full: what it reported about itself, its connectors, its
+ * latest charging sessions, the message log, and, for managers and company
+ * admins, commands and settings.
  * `charger` comes from the page's 5 second poll, so it stays current.
  */
 export function ChargerPanel({
@@ -984,11 +988,18 @@ export function ChargerPanel({
                       </span>
                     ) : null}
                   </span>
+                  {active && c.session ? (
+                    <div className="basis-full">
+                      <SessionNow session={c.session} />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
           </ul>
         </section>
+
+        <SessionsSection charger={charger} />
 
         {canManage && active ? (
           <section aria-labelledby="charger-commands" className="flex flex-col gap-3">

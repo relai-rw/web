@@ -1,6 +1,7 @@
 import {
   Bell,
   CalendarX2,
+  BatteryFull,
   CircleCheck,
   Clock3,
   FileText,
@@ -27,10 +28,11 @@ export interface NotificationKind {
 
 /**
  * What each notification type the API sends is called on screen. The console
- * receives the first seven, the two charger types (from chargers connected over
+ * receives the first seven, the charger types (from chargers connected over
  * OCPP) and the two invoice types (company admins only);
- * `reconciliation_flag` goes to attendants. The four upper-case types are from
- * before the API named its own, and only old rows carry them.
+ * `reconciliation_flag` goes to attendants, and so does `charging_finished`
+ * (to those on shift at the station, to take the payment). The four upper-case
+ * types are from before the API named its own, and only old rows carry them.
  */
 const KINDS: Record<string, NotificationKind> = {
   reconciliation_discrepancy: { label: 'Discrepancy', icon: TriangleAlert, tone: 'danger' },
@@ -42,6 +44,7 @@ const KINDS: Record<string, NotificationKind> = {
   issue_reported: { label: 'Issue reported', icon: MessageSquareWarning, tone: 'warning' },
   charger_offline: { label: 'Charger offline', icon: Unplug, tone: 'danger' },
   charger_fault: { label: 'Charger fault', icon: PlugZap, tone: 'danger' },
+  charging_finished: { label: 'Charge finished', icon: BatteryFull, tone: 'info' },
   invoice_drafted: { label: 'Invoice to check', icon: FileText, tone: 'info' },
   invoice_overdue: { label: 'Invoice overdue', icon: CalendarX2, tone: 'danger' },
   reconciliation_flag: { label: 'Flagged sale', icon: Flag, tone: 'warning' },
@@ -60,6 +63,7 @@ export const FILTER_KINDS = [
   'issue_reported',
   'charger_offline',
   'charger_fault',
+  'charging_finished',
   'reconciliation_discrepancy',
   'shift_overtime',
   'shift_early_end',
