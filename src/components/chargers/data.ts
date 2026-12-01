@@ -4,6 +4,8 @@ import {
   CircleCheck,
   CircleDashed,
   CirclePause,
+  CircleX,
+  HandCoins,
   Hourglass,
   Plug,
   TriangleAlert,
@@ -46,6 +48,12 @@ export interface ChargeConnector {
   ocpp_error_code: string | null;
   ocpp_status_at: string | null;
   live_status: 'charging' | 'available' | 'offline';
+  /**
+   * The connector's open session: charging, or finished and waiting for the
+   * attendant to take payment. A connector can be Available and still have one.
+   * Absent on answers from before charging sessions.
+   */
+  session?: ChargingSession | null;
 }
 
 /** GET /charge-points, one row. */
@@ -494,4 +502,277 @@ export function checkCharger(
       ),
     },
   };
+}
+
+/* ------------------------------------------------------- Charging sessions */
+
+export type SessionStatus = 'charging' | 'awaiting_payment' | 'paid' | 'unpaid' | 'void';
+
+/**
+ * One charge on one connector, as the charger reported it: it starts, sends a
+ * meter reading every 10 to 15 seconds, and stops. The price per kWh is fixed
+ * when it starts, and kWh and RWF come from the charger's meter, so nobody can
+ * change them.
+ */
+export interface ChargingSession {
+  id: string;
+  ocpp_transaction_id: number;
+  charge_point_id: string;
+  /** "Charger 1". */
+  charger_name: string;
+  connector_id: number;
+  pump_id: string;
+  pump_number: number;
+  station_id: string;
+  product_type: ChargerProduct | string;
+  /** RWF per kWh, fixed when the charge started. */
+  unit_price: number;
+  id_tag: string | null;
+  /** 2 decimals; while charging, the energy so far from the latest meter reading. */
+  kwh: number;
+  /** Whole RWF, kWh times the price, rounded; so far while charging. */
+  amount: number;
+  /** The latest charging power, 1 decimal. */
+  power_kw: number | null;
+  /** The car's battery level, when the charger reports it. */
+  soc_percent: number | null;
+  started_at: string;
+  stopped_at: string | null;
+  /** As the charger sent it: EVDisconnected, Local, Remote… */
+  stop_reason: string | null;
+  /** The charger sent the start or stop long after it happened (it was offline, say); the times are the charger's. */
+  received_late: boolean;
+  status: SessionStatus | string;
+  claimed_by: { id: string; name: string } | null;
+  transaction_id: string | null;
+  unpaid_reason: string | null;
+}
+
+/** A meter reading during a session. */
+export interface SessionSample {
+  at: string;
+  /** Energy so far in the session. */
+  kwh: number | null;
+  power_kw: number | null;
+  soc_percent: number | null;
+}
+
+/** GET /charging-sessions/:id: the session and its readings, oldest first. */
+export type SessionDetail = ChargingSession & { samples: SessionSample[] };
+
+export const SESSION_LIMIT = 50;
+
+/** A charger's latest sessions, every status, newest first. Polled, so past the GET cache. */
+export const getSessions = (stationId: string, chargePointId: string, limit = SESSION_LIMIT) =>
+  api
+    .get('/charging-sessions', {
+      params: { station_id: stationId, charge_point_id: chargePointId, status: 'all', limit },
+      ...FRESH,
+    })
+    .then((r) => (r.data as { data?: ChargingSession[] }).data ?? []);
+
+export const getSession = (id: string) => api.get(`/charging-sessions/${id}`, FRESH).then((r) => r.data as SessionDetail);
+
+const SESSION: Record<SessionStatus, StatusLook> = {
+  charging: { label: 'Charging', tone: 'info', icon: Zap },
+  awaiting_payment: { label: 'Waiting for payment', tone: 'warning', icon: HandCoins },
+  paid: { label: 'Paid', tone: 'success', icon: CircleCheck },
+  unpaid: { label: 'Not paid', tone: 'danger', icon: CircleX },
+  void: { label: 'Cancelled', tone: 'neutral', icon: Ban },
+};
+
+/** A session's status in words, with its tone and icon. */
+export const sessionStatusOf = (status: string): StatusLook =>
+  SESSION[status as SessionStatus] ?? { label: status, tone: 'neutral', icon: CircleDashed };
+
+/** Still on the connector: charging, or finished and waiting for payment. */
+export const isOpenSession = (s: Pick<ChargingSession, 'status'> | null | undefined) =>
+  s?.status === 'charging' || s?.status === 'awaiting_payment';
+
+const STOP_REASONS: Record<string, string> = {
+  EVDisconnected: 'The car was unplugged',
+  Local: 'Stopped at the charger',
+  Remote: 'Stopped from Relai',
+  EmergencyStop: 'The emergency stop was pressed',
+  PowerLoss: 'The charger lost power',
+  HardReset: 'The charger restarted (hard)',
+  SoftReset: 'The charger restarted (soft)',
+  Reboot: 'The charger restarted',
+  UnlockCommand: 'The connector was unlocked from Relai',
+  DeAuthorized: 'The card or tag was refused',
+  Other: 'Other reason',
+};
+
+/**
+ * Why the charger stopped, in plain words. OCPP 1.6 lets a charger leave the
+ * reason out only when it was stopped at the charger itself.
+ */
+export function stopReasonText(reason: string | null | undefined): string {
+  if (!reason) return STOP_REASONS.Local;
+  return STOP_REASONS[reason] ?? reason;
+}
+
+const minutesBetween = (startIso: string, endIso: string | null | undefined, now: number) =>
+  Math.max(0, Math.floor(((endIso ? Date.parse(endIso) : now) - Date.parse(startIso)) / 60_000));
+
+/** "0:07", "1:42", "26:05": hours and minutes from the start to the stop, or to now while charging. */
+export function elapsedText(startIso: string, endIso: string | null | undefined, now = Date.now()): string {
+  const m = minutesBetween(startIso, endIso, now);
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** The same in words, for screen readers and sentences: "1 hour 42 minutes", "less than a minute". */
+export function durationWords(startIso: string, endIso: string | null | undefined, now = Date.now()): string {
+  const m = minutesBetween(startIso, endIso, now);
+  if (m < 1) return 'less than a minute';
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  const hours = h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : '';
+  const minutes = rest ? `${rest} ${rest === 1 ? 'minute' : 'minutes'}` : '';
+  return [hours, minutes].filter(Boolean).join(' ');
+}
+
+/* ------------------------------------------------------- Session figures */
+
+/** "23.40 kWh": energy always shows 2 decimals. */
+export const kwhText = (kwh: number) =>
+  `${kwh.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWh`;
+
+/** "RWF 10,530": whole francs. */
+export const rwfText = (amount: number) => `RWF ${Math.round(amount).toLocaleString('en-US')}`;
+
+/** "48.2 kW". */
+export const kwText = (kw: number) =>
+  `${kw.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kW`;
+
+/** "RWF 450 per kWh". */
+export const pricePerKwh = (price: number) => `RWF ${price.toLocaleString('en-US')} per kWh`;
+
+/** The badge on a connector whose charge has finished: "Finished · collect RWF 10,530". */
+export const finishedText = (s: Pick<ChargingSession, 'amount'>) => `Finished · collect ${rwfText(s.amount)}`;
+
+export interface Figure {
+  label: string;
+  value: string;
+  /** What a screen reader says instead, when the value reads badly aloud ("1:42"). */
+  spoken?: string;
+}
+
+/**
+ * A charge in progress, as the card shows it: energy and money so far, power,
+ * the battery when the charger reports it, and how long it has been charging.
+ */
+export function liveFigures(
+  s: Pick<ChargingSession, 'kwh' | 'amount' | 'power_kw' | 'soc_percent' | 'started_at'>,
+  now = Date.now(),
+): Figure[] {
+  return [
+    { label: 'Energy', value: kwhText(s.kwh) },
+    { label: 'Amount', value: rwfText(s.amount) },
+    { label: 'Power', value: s.power_kw === null ? 'No reading' : kwText(s.power_kw) },
+    ...(s.soc_percent === null ? [] : [{ label: 'Battery', value: `${Math.round(s.soc_percent)}%` }]),
+    { label: 'Charging for', value: elapsedText(s.started_at, null, now), spoken: durationWords(s.started_at, null, now) },
+  ];
+}
+
+/* ------------------------------------------------------------- Polling */
+
+export const LIVE_POLL_MS = 5_000;
+export const IDLE_POLL_MS = 30_000;
+
+/** Whether any connector of these chargers is charging or has a session waiting for payment. */
+export const hasOpenSession = (chargers: Array<Pick<ChargePoint, 'connectors'>>) =>
+  chargers.some((cp) => cp.connectors.some((c) => isOpenSession(c.session)));
+
+/** How often to refresh the charger list: every 5 seconds while a charge is open, every 30 otherwise. */
+export const sessionPollMs = (chargers: Array<Pick<ChargePoint, 'connectors'>>) =>
+  hasOpenSession(chargers) ? LIVE_POLL_MS : IDLE_POLL_MS;
+
+/**
+ * How often to refresh an open session view: every 5 seconds while it charges
+ * or waits for payment; once only after that, as a closed session no longer changes.
+ */
+export const sessionViewPollMs = (status: string): number | null =>
+  status === 'charging' || status === 'awaiting_payment' ? LIVE_POLL_MS : null;
+
+/* ------------------------------------------------------------- Session times */
+
+/** "30 Nov, 10:02", in Kigali: when a session in the list started. */
+export const sessionWhen = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Africa/Kigali',
+  }).format(new Date(iso));
+
+/** "10:02", or "10:02:15" with seconds, in Kigali. */
+export const kigaliClock = (at: string | number, seconds = false) =>
+  new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(seconds ? { second: '2-digit' as const } : {}),
+    hourCycle: 'h23',
+    timeZone: 'Africa/Kigali',
+  }).format(new Date(at));
+
+/* ------------------------------------------------------------- The chart */
+
+export interface ChartPoint {
+  /** Epoch ms. */
+  at: number;
+  kwh: number | null;
+  kw: number | null;
+  soc: number | null;
+}
+
+/** The readings to plot, oldest first, without any the chart cannot place. */
+export function chartPoints(samples: SessionSample[] | null | undefined): ChartPoint[] {
+  return (samples ?? [])
+    .map((x) => ({ at: Date.parse(x.at), kwh: x.kwh, kw: x.power_kw, soc: x.soc_percent }))
+    .filter((p) => Number.isFinite(p.at) && (p.kwh !== null || p.kw !== null))
+    .sort((a, b) => a.at - b.at);
+}
+
+/** At most `max` rows, evenly spread and always keeping the first and the last. */
+export function thinRows<T>(rows: T[], max = 60): T[] {
+  if (rows.length <= max) return rows;
+  const step = (rows.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => rows[Math.round(i * step)]);
+}
+
+/**
+ * The chart in one or two sentences, for the screen reader and for anyone who
+ * reads rather than looks: how much, how long, the highest power, the battery.
+ */
+export function chartSummary(
+  s: Pick<ChargingSession, 'status' | 'kwh' | 'power_kw' | 'started_at' | 'stopped_at'>,
+  points: ChartPoint[],
+  now = Date.now(),
+): string {
+  const charging = s.status === 'charging';
+  if (points.length === 0) {
+    return charging
+      ? 'No meter readings yet. The charger sends one every 10 to 15 seconds.'
+      : 'The charger sent no meter readings for this session.';
+  }
+  const powers = points.map((p) => p.kw).filter((k): k is number => k !== null);
+  const peak = powers.length ? Math.max(...powers) : null;
+  const socs = points.map((p) => p.soc).filter((v): v is number => v !== null);
+  const battery = socs.length >= 2 ? ` The battery went from ${Math.round(socs[0])}% to ${Math.round(socs[socs.length - 1])}%.` : '';
+  const duration = durationWords(s.started_at, s.stopped_at, now);
+  if (charging) {
+    const power = [
+      s.power_kw === null ? null : `Power is ${kwText(s.power_kw)} now`,
+      peak === null ? null : `${s.power_kw === null ? 'Power' : 'it'} has peaked at ${kwText(peak)}`,
+    ]
+      .filter(Boolean)
+      .join('; ');
+    return `${kwhText(s.kwh)} so far in ${duration}, since ${kigaliClock(s.started_at)}.${power ? ` ${power}.` : ''}${battery}`;
+  }
+  const span = s.stopped_at ? `, from ${kigaliClock(s.started_at)} to ${kigaliClock(s.stopped_at)}` : '';
+  const power = peak === null ? '' : ` Power peaked at ${kwText(peak)}.`;
+  return `${kwhText(s.kwh)} in ${duration}${span}.${power}${battery}`;
 }

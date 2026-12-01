@@ -96,10 +96,11 @@ export type Loaded<T> = { data: T | null; error: string | null; loading: boolean
 
 /**
  * Fetches on mount and when the key changes, then every `everyMs` while the
- * tab is visible. A failed refresh keeps the last good data and reports the
- * error alongside it, so a blip does not blank the screen.
+ * tab is visible (null: once, for something that no longer changes). A failed
+ * refresh keeps the last good data and reports the error alongside it, so a
+ * blip does not blank the screen.
  */
-export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs: number): Loaded<T> {
+export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs: number | null): Loaded<T> {
   const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean; updatedAt: number | null }>({
     data: null,
     error: null,
@@ -125,7 +126,7 @@ export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs
         .catch((err: Error) => live && setState((s) => ({ ...s, error: err.message || 'Could not load', loading: false })));
     };
     run();
-    const timer = window.setInterval(run, everyMs);
+    const timer = everyMs === null ? undefined : window.setInterval(run, everyMs);
     return () => {
       live = false;
       window.clearInterval(timer);
