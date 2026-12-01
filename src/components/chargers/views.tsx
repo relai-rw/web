@@ -8,6 +8,8 @@ import {
   ArrowUpRight,
   Check,
   CircleCheck,
+  CirclePlay,
+  CircleStop,
   Copy,
   FileText,
   Gauge,
@@ -38,6 +40,9 @@ import {
   addChargePoint,
   ago,
   chargerProductName,
+  chargingActionOf,
+  chargingLabel,
+  chargingOutcome,
   checkCharger,
   commandFailure,
   commandLabel,
@@ -58,10 +63,12 @@ import {
   retireChargePoint,
   setAllowNoPassword,
   rotatePassword,
+  sendCharging,
   sendCommand,
   statusOf,
   type ChargePoint,
   type ChargerCommand,
+  type ChargingAction,
   type ChargerDraft,
   type ChargerGroup,
   type ChargerProblems,
@@ -780,6 +787,11 @@ const AFTER: Partial<Record<ChargerCommand, string>> = {
   'trigger-meter-values': 'The reading shows in the message log below as MeterValues.',
 };
 
+const AFTER_CHARGING: Record<ChargingAction, string> = {
+  start: 'The charge shows on the connector once the charger starts it.',
+  stop: 'The charge then waits for payment in the app.',
+};
+
 /**
  * One charger in full: what it reported about itself, its connectors, its
  * latest charging sessions, the message log, and, for managers and company
@@ -819,6 +831,8 @@ export function ChargerPanel({
   const online = active && charger.connected;
   const connectors = [...charger.connectors].sort((a, b) => a.connector_id - b.connector_id);
   const whole = charger.ocpp_status ? statusOf(charger.ocpp_status, charger.ocpp_error_code) : null;
+  /** Start or Stop charging on a connector, if either. */
+  const actionOf = (c: ChargePoint['connectors'][number]) => chargingActionOf(c, online, Boolean(rows.get(c.pump_id)?.maintenance));
 
   useEffect(() => {
     if (connection) connectionRef.current?.focus();
@@ -847,6 +861,24 @@ export function ChargerPanel({
       setOutcome({ tone: 'danger', title: f.title, detail: f.detail, config: null });
     } finally {
       setBusy(null);
+    }
+  };
+
+  /** Start or stop a charge on a connector, then reload the page's lists so the charge shows or ends. */
+  const charge = async (action: ChargingAction, pumpId: string, connector: number) => {
+    setBusy(`${action}:${connector}`);
+    setOutcome(null);
+    setConfirm(null);
+    try {
+      const r = await sendCharging(pumpId, action);
+      const out = chargingOutcome(action, connector, r.reply);
+      setOutcome({ tone: out.ok ? 'success' : 'warning', title: out.title, detail: out.ok ? AFTER_CHARGING[action] : null, config: null });
+    } catch (err) {
+      const f = commandFailure(err instanceof Error ? err.message : '');
+      setOutcome({ tone: 'danger', title: f.title, detail: f.detail, config: null });
+    } finally {
+      setBusy(null);
+      onChanged();
     }
   };
 
@@ -1034,13 +1066,30 @@ export function ChargerPanel({
             ) : null}
             {connectors.length ? (
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                {connectors.map((c) => (
-                  <li key={c.connector_id} className="flex flex-wrap gap-2">
-                    {cmd('unlock', LockOpen, c.connector_id)}
-                    {cmd('trigger-meter-values', Gauge, c.connector_id)}
-                  </li>
-                ))}
+                {connectors.map((c) => {
+                  const action = actionOf(c);
+                  const key = action ? `${action}:${c.connector_id}` : '';
+                  return (
+                    <li key={c.connector_id} className="flex flex-wrap gap-2">
+                      {action ? (
+                        <Button
+                          icon={action === 'start' ? CirclePlay : CircleStop}
+                          loading={busy === key}
+                          disabled={busy !== null && busy !== key}
+                          onClick={() => void charge(action, c.pump_id, c.connector_id)}
+                        >
+                          {chargingLabel(action, c.connector_id)}
+                        </Button>
+                      ) : null}
+                      {cmd('unlock', LockOpen, c.connector_id)}
+                      {cmd('trigger-meter-values', Gauge, c.connector_id)}
+                    </li>
+                  );
+                })}
               </ul>
+            ) : null}
+            {connectors.some((c) => actionOf(c) === 'start') ? (
+              <p className="m-0 text-12 text-text-muted">Start charging needs the cable in the car first.</p>
             ) : null}
             <div aria-live="polite" className="flex flex-col gap-3">
               {outcome ? (

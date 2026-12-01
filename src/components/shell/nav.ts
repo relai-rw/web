@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   MapPin,
   MessageSquareWarning,
+  PlugZap,
   ReceiptText,
   Receipt,
   Scale,
@@ -55,6 +56,8 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
           { href: '/admin/companies', label: 'Companies', icon: Building2 },
           { href: '/admin/stations', label: 'Stations', icon: MapPin },
           { href: '/admin/pumps', label: 'Pumps and chargers', icon: Fuel },
+          // Every charger connected over OCPP, online or not, across companies.
+          { href: '/admin/chargers', label: 'Chargers', icon: PlugZap },
           { href: '/admin/users', label: 'Users', icon: Users },
         ],
       },
