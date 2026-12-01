@@ -17,6 +17,7 @@ import {
   ShiftPanel,
   expectedNote,
 } from '@/components/reconciliation/views';
+import { ChargingSection } from '@/components/reconciliation/charging';
 import {
   decide,
   generateReport,
@@ -368,11 +369,16 @@ function ReconciliationView() {
               />
             </div>
           ) : null}
-          <p className="m-0 text-12 text-text-muted">
-            Amounts are in RWF. A report day runs from 02:00 to 02:00 Kigali time, as the nightly report counts it.
-          </p>
         </>
       )}
+
+      {/* Charges that ended without a sale; shown even before the day's report is built. */}
+      {date ? <ChargingSection stationId={stationId} date={date} canManage={canDecide} /> : null}
+      {report ? (
+        <p className="m-0 text-12 text-text-muted">
+          Amounts are in RWF. A report day runs from 02:00 to 02:00 Kigali time, as the nightly report counts it.
+        </p>
+      ) : null}
     </>
   );
 }

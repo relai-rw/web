@@ -1,17 +1,24 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import Link from 'next/link';
+import { Input } from 'antd';
 import { Area, AreaChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
-import { ClockExclamationPoint, HandCoins } from 'lucide-react';
-import { Banner, SidePanel, StatusChip, focusRing } from '@/components/ui';
+import { ArrowRight, Ban, CircleX, ClockExclamationPoint, HandCoins, UserRound } from 'lucide-react';
+import { Banner, Button, SidePanel, StatusChip, focusRing } from '@/components/ui';
 import { PanelError, PanelSkeleton } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { cx } from '@/lib/cx';
 import {
+  REASON_MAX,
   SESSION_LIMIT,
+  canMarkUnpaid,
+  canVoid,
   chartPoints,
   chartSummary,
+  checkReason,
   durationWords,
+  ebmLook,
   elapsedText,
   finishedText,
   getSession,
@@ -21,24 +28,34 @@ import {
   kwText,
   kwhText,
   liveFigures,
+  markUnpaid,
+  paymentFacts,
   pricePerKwh,
   rwfText,
+  saleHref,
+  sessionNote,
   sessionPollMs,
   sessionStatusOf,
   sessionViewPollMs,
   sessionWhen,
   stopReasonText,
+  takenByText,
   thinRows,
+  voidSession,
   type ChargePoint,
   type ChargingSession,
   type ChartPoint,
   type Figure,
+  type SessionDetail,
+  type SessionSale,
 } from './data';
 
 /*
- * Charging sessions, read only: what each connector is charging now, a
- * charger's latest sessions, and one session in full with a chart of its
- * meter readings. Payment comes in a later phase.
+ * Charging sessions: what each connector is charging now, a charger's latest
+ * sessions, and one session in full, with a chart of its meter readings, who
+ * took the payment and how the charge ended. Attendants take the payment in
+ * the app; here a station manager or company admin can mark a charge not paid
+ * or void it.
  */
 
 const overline = 'font-mono text-10 font-medium tracking-p80 text-text-muted uppercase';
@@ -86,18 +103,22 @@ export function SessionNow({ session }: { session: ChargingSession | null | unde
   const charging = session?.status === 'charging';
   const now = useClock(charging);
   if (!session) return null;
+  const taken = takenByText(session);
   if (charging) {
     return (
-      <dl role="group" aria-label="This charge so far" className="m-0 grid grid-cols-3 gap-x-3 gap-y-2 rounded-control bg-surface-muted p-3">
-        {liveFigures(session, now).map((f) => (
-          <div key={f.label} className="flex min-w-0 flex-col gap-0.5">
-            <dt className={overline}>{f.label}</dt>
-            <dd className="m-0 truncate text-14 font-semibold text-text tabular-nums">
-              <FigureValue f={f} />
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="flex flex-col gap-1">
+        <dl role="group" aria-label="This charge so far" className="m-0 grid grid-cols-3 gap-x-3 gap-y-2 rounded-control bg-surface-muted p-3">
+          {liveFigures(session, now).map((f) => (
+            <div key={f.label} className="flex min-w-0 flex-col gap-0.5">
+              <dt className={overline}>{f.label}</dt>
+              <dd className="m-0 truncate text-14 font-semibold text-text tabular-nums">
+                <FigureValue f={f} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {taken ? <TakenBy text={taken} /> : null}
+      </div>
     );
   }
   if (session.status === 'awaiting_payment') {
@@ -107,10 +128,21 @@ export function SessionNow({ session }: { session: ChargingSession | null | unde
           {finishedText(session)}
         </StatusChip>
         <span className="text-12 text-text-secondary tabular-nums">{kwhText(session.kwh)}</span>
+        {taken ? <TakenBy text={taken} /> : null}
       </div>
     );
   }
   return null;
+}
+
+/** "Taken by Aline Uwase": the attendant who holds an open charge. */
+function TakenBy({ text }: { text: string }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1 text-12 text-text-secondary">
+      <UserRound size={12} aria-hidden className="shrink-0" />
+      <span className="truncate">{text}</span>
+    </span>
+  );
 }
 
 /* ------------------------------------------------------- A charger's sessions */
@@ -119,11 +151,12 @@ const th = 'border-b border-border py-2 pr-3 text-left type-overline text-11 fon
 const td = 'border-b border-border py-2.5 pr-3 align-top text-13 text-text last:pr-0';
 
 /**
- * A charger's latest 50 sessions, newest first. Refreshed every 5 seconds
- * while one of its connectors has a charge open, every 30 otherwise. A
- * session opens in a panel of its own.
+ * A charger's latest 50 sessions, newest first, each with who holds it or how
+ * it ended. Refreshed every 5 seconds while one of its connectors has a charge
+ * open, every 30 otherwise. A session opens in a panel of its own, where a
+ * manager (`canManage`) can mark it not paid or void it.
  */
-export function SessionsSection({ charger }: { charger: ChargePoint }) {
+export function SessionsSection({ charger, canManage = false }: { charger: ChargePoint; canManage?: boolean }) {
   const [opened, setOpened] = useState<ChargingSession | null>(null);
   const every = sessionPollMs([charger]);
   const list = usePolled(`${charger.station_id}:${charger.id}`, () => getSessions(charger.station_id, charger.id), every);
@@ -170,6 +203,7 @@ export function SessionsSection({ charger }: { charger: ChargePoint }) {
             <tbody>
               {list.data.map((s) => {
                 const st = sessionStatusOf(s.status);
+                const note = sessionNote(s);
                 return (
                   <tr key={s.id}>
                     <th scope="row" className={cx(td, 'font-normal')}>
@@ -195,9 +229,16 @@ export function SessionsSection({ charger }: { charger: ChargePoint }) {
                     <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{kwhText(s.kwh)}</td>
                     <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{rwfText(s.amount)}</td>
                     <td className={td}>
-                      <StatusChip tone={st.tone} icon={st.icon}>
-                        {st.label}
-                      </StatusChip>
+                      <span className="flex flex-col items-start gap-1">
+                        <StatusChip tone={st.tone} icon={st.icon}>
+                          {st.label}
+                        </StatusChip>
+                        {note ? (
+                          <span title={note} className="max-w-60 truncate text-12 text-text-secondary">
+                            {note}
+                          </span>
+                        ) : null}
+                      </span>
                     </td>
                   </tr>
                 );
@@ -209,16 +250,18 @@ export function SessionsSection({ charger }: { charger: ChargePoint }) {
       {list.error && list.data ? (
         <p className="m-0 text-12 text-text-muted">Showing the last sessions received; the latest could not be loaded.</p>
       ) : null}
-      {shown ? <SessionPanel key={shown.id} session={shown} onClose={() => setOpened(null)} /> : null}
+      {shown ? (
+        <SessionPanel key={shown.id} session={shown} canManage={canManage} onClose={() => setOpened(null)} onChanged={list.reload} />
+      ) : null}
     </section>
   );
 }
 
 /* ---------------------------------------------------------------- One session */
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className={cx('flex min-w-0 flex-col gap-0.5', wide && 'col-span-full')}>
       <dt className="type-overline text-11 font-medium text-text-muted">{label}</dt>
       <dd className="m-0 text-14 break-words text-text">{children}</dd>
     </div>
@@ -226,21 +269,239 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * One session in full: when it started and stopped and why, the price, kWh
- * and RWF, and a chart of its meter readings. While it charges or waits for
- * payment it refreshes every 5 seconds.
+ * Who holds the charge and how it ended: taken by whom and when, then the sale
+ * with its EBM receipt and a way to open it, or who marked it not paid or
+ * voided it, when and why.
  */
-export function SessionPanel({ session, onClose }: { session: ChargingSession; onClose: () => void }) {
-  // `session` is the list's row, refreshed by the list's own poll: it shows at once, and the
-  // full session, with its readings, replaces it once loaded.
-  const detail = usePolled(session.id, () => getSession(session.id), sessionViewPollMs(session.status));
-  const s = detail.data ?? session;
+function PaymentSection({ s, onOpenSale }: { s: ChargingSession; onOpenSale?: (sale: SessionSale) => void }) {
+  const facts = paymentFacts(s);
+  const ebm = s.status === 'paid' && s.sale?.ebm_status ? ebmLook(s.sale.ebm_status) : null;
+  const sale = s.status === 'paid' ? s.sale : null;
+  return (
+    <section aria-labelledby="session-payment" className="flex flex-col gap-3">
+      <h3 id="session-payment" className="m-0 text-15 font-semibold text-text">
+        Payment
+      </h3>
+      {facts.length || ebm ? (
+        <dl className="m-0 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {facts.map((f) => (
+            <Fact key={f.label} label={f.label} wide={f.wide}>
+              {f.value}
+            </Fact>
+          ))}
+          {ebm ? (
+            <Fact label="EBM receipt">
+              <StatusChip tone={ebm.tone}>{ebm.label}</StatusChip>
+            </Fact>
+          ) : null}
+        </dl>
+      ) : null}
+      {s.status === 'awaiting_payment' && !s.claimed_by ? (
+        <p className="m-0 text-13 text-text-secondary">Any attendant on shift at the station can take the payment in the app.</p>
+      ) : null}
+      {s.status === 'paid' && !sale ? <p className="m-0 text-13 text-text-secondary">Paid with a sale.</p> : null}
+      {sale ? (
+        onOpenSale ? (
+          <button type="button" onClick={() => onOpenSale(sale)} className={cx(linkButton, 'self-start')}>
+            Open the sale <ArrowRight size={14} aria-hidden />
+          </button>
+        ) : (
+          <Link href={saleHref(sale)} className={cx(linkButton, 'self-start no-underline')}>
+            Open the sale in Transactions <ArrowRight size={14} aria-hidden />
+          </Link>
+        )
+      ) : null}
+    </section>
+  );
+}
+
+type Closing = 'unpaid' | 'void';
+
+const CLOSING: Record<Closing, { title: string; label: string; hint: string; confirm: string; done: string }> = {
+  unpaid: {
+    title: 'Mark this charge not paid?',
+    label: 'Why was it not paid?',
+    hint: 'At least 5 characters, such as “The driver left without paying.” It shows in reconciliation.',
+    confirm: 'Mark not paid',
+    done: 'Marked not paid.',
+  },
+  void: {
+    title: 'Void this charge?',
+    label: 'Why void it?',
+    hint: 'At least 5 characters, such as “Test charge.” Nobody pays for a voided charge, and it stays on record.',
+    confirm: 'Void charge',
+    done: 'The charge is voided.',
+  },
+};
+
+/**
+ * For a station manager or company admin: mark a charge waiting for payment
+ * not paid, or void a test charge, a 0 kWh charge or one the charger never
+ * stopped, each with a reason. Not shown for a paid charge, which is undone
+ * through its sale. The API's refusal is shown as it gives it.
+ */
+function CloseCharge({ s, onDone }: { s: ChargingSession; onDone: (next: ChargingSession, message: string) => void }) {
+  const [mode, setMode] = useState<Closing | null>(null);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+  const unpaid = canMarkUnpaid(s);
+  const voidable = canVoid(s);
+  if (!unpaid && !voidable) return null;
+
+  const open = (next: Closing | null) => {
+    setMode(next);
+    setReason('');
+    setProblem(null);
+    setFailure(null);
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!mode) return;
+    const p = checkReason(reason);
+    setProblem(p);
+    if (p) return;
+    setFailure(null);
+    setBusy(true);
+    try {
+      const next = mode === 'void' ? await voidSession(s.id, reason) : await markUnpaid(s.id, reason);
+      const done = CLOSING[mode].done;
+      open(null);
+      onDone(next, done);
+    } catch (err) {
+      setFailure(err instanceof Error && err.message ? err.message : 'That did not work. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const words = mode ? CLOSING[mode] : null;
+  return (
+    <section aria-labelledby="session-close" className="flex flex-col gap-3 border-t border-border pt-5">
+      <h3 id="session-close" className="m-0 text-15 font-semibold text-text">
+        Close without payment
+      </h3>
+      <p className="m-0 text-13 leading-[1.5] text-text-secondary">
+        {unpaid ? 'Mark it not paid when the driver left without paying. ' : ''}
+        Void it only for a test charge, a charge with 0 kWh, or a charge the charger never stopped.
+      </p>
+      {words ? (
+        <form
+          onSubmit={submit}
+          noValidate
+          aria-labelledby={`${id}-title`}
+          className="flex flex-col gap-3 rounded-control border border-border bg-surface-muted p-4"
+        >
+          <p id={`${id}-title`} className="m-0 text-14 font-semibold text-text">
+            {words.title}
+          </p>
+          {failure ? <Banner tone="danger" title={failure} /> : null}
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${id}-reason`} className="text-13 font-medium text-text-secondary">
+              {words.label}
+            </label>
+            <Input.TextArea
+              id={`${id}-reason`}
+              autoFocus
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              autoSize={{ minRows: 2, maxRows: 5 }}
+              maxLength={REASON_MAX}
+              status={problem ? 'error' : undefined}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={`${id}-note`}
+            />
+            <p id={`${id}-note`} className={cx('m-0 text-12', problem ? 'text-danger' : 'text-text-muted')}>
+              {problem ?? words.hint}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button kind="danger" htmlType="submit" icon={mode === 'void' ? Ban : CircleX} loading={busy}>
+              {words.confirm}
+            </Button>
+            <Button kind="ghost" onClick={() => open(null)} disabled={busy}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {unpaid ? (
+            <Button icon={CircleX} onClick={() => open('unpaid')}>
+              Mark not paid
+            </Button>
+          ) : null}
+          <Button icon={Ban} onClick={() => open('void')}>
+            Void
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * One session in full: when it started and stopped and why, the price, kWh
+ * and RWF, who took the payment and how it ended, and a chart of its meter
+ * readings. While it charges or waits for payment it refreshes every 5
+ * seconds. A station manager or company admin (`canManage`) can mark it not
+ * paid or void it.
+ *
+ * Give it the list's row (`session`), shown at once while the full session
+ * loads, or only its id (`sessionId`), as from a sale.
+ */
+export function SessionPanel({
+  session,
+  sessionId,
+  canManage = false,
+  onClose,
+  onChanged,
+  onOpenSale,
+}: {
+  session?: ChargingSession | null;
+  sessionId?: string;
+  canManage?: boolean;
+  onClose: () => void;
+  /** After it was marked not paid or voided, with the session as it is now: reload the lists. */
+  onChanged?: (s: ChargingSession) => void;
+  /** Opens its sale on this page, instead of linking to Transactions. */
+  onOpenSale?: (sale: SessionSale) => void;
+}) {
+  const id = session?.id ?? sessionId ?? '';
+  // How often to refresh follows the status shown last: every 5 seconds while open, once otherwise.
+  const [status, setStatus] = useState<string | null>(session?.status ?? null);
+  const detail = usePolled<SessionDetail>(id || null, () => getSession(id), status ? sessionViewPollMs(status) : null);
+  // What the API answered to Void or Mark not paid, until the next load replaces it.
+  const [after, setAfter] = useState<{ over: SessionDetail | null; session: ChargingSession; message: string } | null>(null);
+  const s = after && after.over === detail.data ? after.session : (detail.data ?? session ?? null);
+  if (s && s.status !== status) setStatus(s.status);
+
+  if (!s) {
+    return (
+      <SidePanel open onClose={onClose} size={640} title="Charging session">
+        {detail.error ? (
+          <PanelError message="The session could not be loaded." onRetry={detail.reload} />
+        ) : (
+          <PanelSkeleton rows={6} />
+        )}
+      </SidePanel>
+    );
+  }
 
   const charging = s.status === 'charging';
   const st = sessionStatusOf(s.status);
+  const taken = takenByText(s);
   const points = chartPoints(detail.data?.samples);
   // As of the readings it describes, so the chart redraws with each poll rather than each second.
   const summary = chartSummary(s, points, detail.updatedAt ?? 0);
+  const closed = (next: ChargingSession, message: string) => {
+    setAfter({ over: detail.data, session: next, message });
+    detail.reload();
+    onChanged?.(next);
+  };
 
   return (
     <SidePanel
@@ -255,8 +516,14 @@ export function SessionPanel({ session, onClose }: { session: ChargingSession; o
           <StatusChip tone={st.tone} icon={st.icon}>
             {st.label}
           </StatusChip>
+          {taken ? (
+            <StatusChip tone="neutral" icon={UserRound}>
+              {taken}
+            </StatusChip>
+          ) : null}
           <span className="text-13 text-text-muted">{`Number ${s.pump_number} · charger transaction ${s.ocpp_transaction_id}`}</span>
         </div>
+        <div aria-live="polite">{after ? <Banner tone="success" title={after.message} /> : null}</div>
         {s.received_late ? (
           <Banner tone="info" icon={ClockExclamationPoint} title="Received late">
             The charger sent this charge long after it happened, for example after being offline. The times are the
@@ -280,6 +547,8 @@ export function SessionPanel({ session, onClose }: { session: ChargingSession; o
           {s.soc_percent !== null ? <Fact label="Battery">{`${Math.round(s.soc_percent)}%`}</Fact> : null}
         </dl>
 
+        <PaymentSection s={s} onOpenSale={onOpenSale} />
+
         <section aria-labelledby="session-chart" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h3 id="session-chart" className="m-0 text-15 font-semibold text-text">
@@ -295,6 +564,8 @@ export function SessionPanel({ session, onClose }: { session: ChargingSession; o
             <SessionChart points={points} summary={summary} />
           )}
         </section>
+
+        {canManage ? <CloseCharge key={s.status} s={s} onDone={closed} /> : null}
       </div>
     </SidePanel>
   );

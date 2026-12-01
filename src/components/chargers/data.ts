@@ -16,6 +16,9 @@ import {
 import api from '@/lib/api';
 import type { StatusTone } from '@/components/ui';
 import type { Point } from '@/components/pumps/data';
+import { PAY } from '@/components/transactions/pay';
+import { ymd } from '@/lib/kigali';
+import { transactionsHref } from '@/lib/links';
 import { isEvProductType, productName } from '@/lib/product-types';
 
 /*
@@ -543,9 +546,44 @@ export interface ChargingSession {
   /** The charger sent the start or stop long after it happened (it was offline, say); the times are the charger's. */
   received_late: boolean;
   status: SessionStatus | string;
-  claimed_by: { id: string; name: string } | null;
+  /** The attendant who took the payment in the app; only one can hold a charge. */
+  claimed_by: SessionPerson | null;
+  /*
+   * The fields below come with payment. They are absent on answers from
+   * before it, so each is optional.
+   */
+  /** When the attendant took it. */
+  claimed_at?: string | null;
+  /** The shift of the attendant who took it. */
+  shift_id?: string | null;
+  /** The sale, once paid. */
   transaction_id: string | null;
+  sale?: SessionSale | null;
   unpaid_reason: string | null;
+  /** Why a manager voided it. */
+  void_reason?: string | null;
+  /** When it became paid, not paid or void. */
+  resolved_at?: string | null;
+  /** Who marked it paid (the attendant who took it), not paid or void. */
+  resolved_by?: SessionPerson | null;
+}
+
+/** Someone who took, settled or voided a charge. The name can be missing. */
+export interface SessionPerson {
+  id: string;
+  name: string | null;
+}
+
+/** The sale a charge was paid with. */
+export interface SessionSale {
+  id: string;
+  /** CASH, CARD, MOMO, ACCOUNT, VOUCHER or INVOICE, as on any sale. */
+  payment_method: string;
+  /** Whole RWF; less than the charge's amount when a card discount applied. */
+  total_amount: number;
+  timestamp: string;
+  /** Its EBM receipt: pending, sending, signed, failed or cancelled; null when it has none. */
+  ebm_status: string | null;
 }
 
 /** A meter reading during a session. */
@@ -776,3 +814,217 @@ export function chartSummary(
   const power = peak === null ? '' : ` Power peaked at ${kwText(peak)}.`;
   return `${kwhText(s.kwh)} in ${duration}${span}.${power}${battery}`;
 }
+
+/* ------------------------------------------------------------- Payment */
+
+/*
+ * The attendant takes the payment in the app: they take the charge (only one
+ * attendant can hold it), then record it as paid or not paid. A station
+ * manager or company admin can mark a charge waiting for payment as not paid,
+ * and void a test charge, a 0 kWh charge or one the charger never stopped. A
+ * paid charge is undone through its sale.
+ */
+
+export const REASON_MIN = 5;
+export const REASON_MAX = 500;
+
+/** Null when the reason will do; otherwise what to change. */
+export function checkReason(text: string): string | null {
+  const v = text.trim();
+  if (v.length < REASON_MIN) return `Give a reason of at least ${REASON_MIN} characters.`;
+  if (v.length > REASON_MAX) return `Keep the reason to ${REASON_MAX} characters.`;
+  return null;
+}
+
+/** Void: for a test charge, a 0 kWh charge or one the charger never stopped. Returns the session as it is now. */
+export const voidSession = (id: string, reason: string) =>
+  api.post(`/charging-sessions/${id}/void`, { reason: reason.trim() }).then((r) => r.data as ChargingSession);
+
+/** Not paid: the driver left without paying, say. Returns the session as it is now. */
+export const markUnpaid = (id: string, reason: string) =>
+  api.post(`/charging-sessions/${id}/unpaid`, { reason: reason.trim() }).then((r) => r.data as ChargingSession);
+
+/** A manager can void a charge until it is paid; a paid one is undone through its sale. */
+export const canVoid = (s: Pick<ChargingSession, 'status'>) =>
+  s.status === 'charging' || s.status === 'awaiting_payment' || s.status === 'unpaid';
+
+/** Only a finished charge waiting for payment can be marked not paid. */
+export const canMarkUnpaid = (s: Pick<ChargingSession, 'status'>) => s.status === 'awaiting_payment';
+
+/** "Aline Uwase", or the fallback when there is nobody or the name is missing. */
+export const personName = (p: SessionPerson | null | undefined, fallback = 'Someone') => p?.name?.trim() || fallback;
+
+/** "Taken by Aline Uwase" while an attendant holds a charge that is still open; null otherwise. */
+export function takenByText(s: Pick<ChargingSession, 'status' | 'claimed_by'>): string | null {
+  if (!isOpenSession(s) || !s.claimed_by) return null;
+  return `Taken by ${personName(s.claimed_by, 'an attendant')}`;
+}
+
+/** "MoMo", "Prepaid balance": how a sale was paid, in words. */
+export const payWord = (method: string) => PAY[method] ?? method;
+
+const whoSaid = (who: SessionPerson | null | undefined, text: string | null | undefined) => {
+  const reason = text?.trim() || null;
+  if (!who) return reason;
+  return reason ? `${personName(who)}: ${reason}` : personName(who);
+};
+
+/**
+ * The line under a session's status in a list: who holds it while it is open,
+ * how it was paid and by whom, or who closed it without payment and why.
+ */
+export function sessionNote(
+  s: Pick<ChargingSession, 'status' | 'claimed_by' | 'sale' | 'resolved_by' | 'unpaid_reason' | 'void_reason'>,
+): string | null {
+  switch (s.status) {
+    case 'charging':
+    case 'awaiting_payment':
+      return takenByText(s);
+    case 'paid': {
+      const who = s.resolved_by ?? s.claimed_by;
+      return [s.sale ? payWord(s.sale.payment_method) : null, who ? personName(who) : null].filter(Boolean).join(' · ') || null;
+    }
+    case 'unpaid':
+      return whoSaid(s.resolved_by ?? s.claimed_by, s.unpaid_reason);
+    case 'void':
+      return whoSaid(s.resolved_by, s.void_reason);
+    default:
+      return null;
+  }
+}
+
+export interface PaymentFact {
+  label: string;
+  value: string;
+  /** Takes the whole row: a reason. */
+  wide?: boolean;
+}
+
+/**
+ * Who holds a charge and how it ended, as the session view lists it: taken by
+ * whom and when; then how it was paid, or who marked it not paid or voided it,
+ * when and why.
+ */
+export function paymentFacts(s: ChargingSession): PaymentFact[] {
+  const facts: PaymentFact[] = [];
+  if (s.claimed_by) {
+    facts.push({ label: 'Taken by', value: personName(s.claimed_by, 'An attendant') });
+    if (s.claimed_at) facts.push({ label: 'Taken at', value: kigaliExact(s.claimed_at) });
+  } else if (isOpenSession(s)) {
+    facts.push({ label: 'Taken by', value: 'Nobody yet' });
+  }
+  const at = (label: string) => (s.resolved_at ? [{ label, value: kigaliExact(s.resolved_at) }] : []);
+  switch (s.status) {
+    case 'paid': {
+      if (s.sale) {
+        facts.push({ label: 'Paid with', value: payWord(s.sale.payment_method) });
+        facts.push({ label: 'Sale amount', value: rwfText(s.sale.total_amount) });
+      }
+      const when = s.resolved_at ?? s.sale?.timestamp;
+      if (when) facts.push({ label: 'Paid at', value: kigaliExact(when) });
+      if (s.resolved_by && s.resolved_by.id !== s.claimed_by?.id) facts.push({ label: 'Recorded by', value: personName(s.resolved_by) });
+      break;
+    }
+    case 'unpaid':
+      facts.push({ label: 'Marked not paid by', value: personName(s.resolved_by ?? s.claimed_by) }, ...at('Marked at'));
+      facts.push({ label: 'Reason', value: s.unpaid_reason?.trim() || 'No reason recorded', wide: true });
+      break;
+    case 'void':
+      facts.push({ label: 'Voided by', value: personName(s.resolved_by) }, ...at('Voided at'));
+      facts.push({ label: 'Reason', value: s.void_reason?.trim() || 'No reason recorded', wide: true });
+      break;
+  }
+  return facts;
+}
+
+const EBM: Record<string, { label: string; tone: StatusTone }> = {
+  signed: { label: 'Signed by RRA', tone: 'success' },
+  pending: { label: 'Waiting for RRA', tone: 'warning' },
+  sending: { label: 'Waiting for RRA', tone: 'warning' },
+  failed: { label: 'RRA did not sign it', tone: 'danger' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
+};
+
+/** A sale's EBM receipt in words, as the Tax and EBM page says them. */
+export const ebmLook = (status: string): { label: string; tone: StatusTone } => EBM[status] ?? { label: status, tone: 'neutral' };
+
+/** Transactions on the Kigali day of the sale, with the sale open. */
+export function saleHref(sale: Pick<SessionSale, 'id' | 'timestamp'>): string {
+  const day = ymd(Date.parse(sale.timestamp));
+  return transactionsHref({ from: day, to: day, sale: sale.id, at: sale.timestamp });
+}
+
+/**
+ * How long a finished charge has waited for payment: "42 minutes",
+ * "1 hour 5 minutes", "3 days 2 hours".
+ */
+export function waitedWords(sinceIso: string, now = Date.now()): string {
+  const m = minutesBetween(sinceIso, null, now);
+  if (m < 24 * 60) return durationWords(sinceIso, null, now);
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  return [`${d} ${d === 1 ? 'day' : 'days'}`, h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : ''].filter(Boolean).join(' ');
+}
+
+/* ------------------------------------------------------ A day's charges */
+
+/** The most sessions one request returns. */
+export const DAY_SESSION_LIMIT = 200;
+
+/**
+ * A report day for the API's `from`/`to`, which filter on when the charge
+ * started (from, up to but not including to): 02:00 to 02:00 Kigali time,
+ * the day the reconciliation report counts, so the charging lists on that
+ * page cover the same hours as the pump report. The "+" is sent encoded
+ * (%2B), as the API client encodes every query value.
+ */
+export function dayRange(day: string): { from: string; to: string } {
+  const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return { from: `${day}T02:00:00+02:00`, to: `${next}T02:00:00+02:00` };
+}
+
+/** One day's charges at a station that are waiting for payment, or were not paid. Newest first. */
+export const getDaySessions = (stationId: string, status: 'awaiting_payment' | 'unpaid', day: string) =>
+  api
+    .get('/charging-sessions', {
+      params: { station_id: stationId, status, ...dayRange(day), limit: DAY_SESSION_LIMIT },
+      ...FRESH,
+    })
+    .then((r) => (r.data as { data?: ChargingSession[] }).data ?? []);
+
+export interface UnpaidGroup {
+  /** The person's id, or '' for charges nobody held. */
+  key: string;
+  person: SessionPerson | null;
+  sessions: ChargingSession[];
+  amount: number;
+  kwh: number;
+}
+
+/**
+ * Charges not paid, per attendant: the one who held the charge, or, when
+ * nobody took it, whoever marked it not paid. The largest total comes first;
+ * the person's charges keep their order.
+ */
+export function unpaidByAttendant(sessions: ChargingSession[]): UnpaidGroup[] {
+  const groups = new Map<string, UnpaidGroup>();
+  for (const s of sessions) {
+    const person = s.claimed_by ?? s.resolved_by ?? null;
+    const key = person?.id ?? '';
+    const g = groups.get(key) ?? { key, person, sessions: [], amount: 0, kwh: 0 };
+    g.sessions.push(s);
+    g.amount += s.amount;
+    g.kwh = Math.round((g.kwh + s.kwh) * 100) / 100;
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      Number(!a.person) - Number(!b.person) ||
+      b.amount - a.amount ||
+      personName(a.person).localeCompare(personName(b.person)),
+  );
+}
+
+/** "Charger 1 · connector 2". */
+export const sessionPlace = (s: Pick<ChargingSession, 'charger_name' | 'connector_id'>) =>
+  `${s.charger_name || 'Charger'} · connector ${s.connector_id}`;

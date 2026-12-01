@@ -19,6 +19,9 @@ export interface TransactionsLink {
   dow?: number;
   /** Hour of day in station-local time, 0-23. Needs from/to. */
   hour?: number;
+  /** A sale to open, with `at`, when it was made (ISO), to find it by. */
+  sale?: string;
+  at?: string;
 }
 
 const PAYMENT_FILTERS: PaymentFilter[] = ['CASH', 'CARD', 'MOMO', 'ACCOUNT', 'VOUCHER', 'INVOICE'];
@@ -58,6 +61,14 @@ export function attendantsHref(link: { attendant?: string; from?: string; to?: s
 /** Payment methods the transactions filter accepts; anything else gets no link. */
 export function isPaymentFilter(method: string): method is PaymentFilter {
   return (PAYMENT_FILTERS as string[]).includes(method);
+}
+
+/** The sale a link asks to open, with when it was made; undefined when either is absent or malformed. */
+export function readSaleLink(params: { get(key: string): string | null }): { sale: string; at: string } | undefined {
+  const sale = params.get('sale');
+  const at = params.get('at');
+  if (!sale || !/^[A-Za-z0-9-]{1,64}$/.test(sale) || !at || !Number.isFinite(Date.parse(at))) return undefined;
+  return { sale, at };
 }
 
 /** A YYYY-MM-DD value, or undefined when absent or malformed. */

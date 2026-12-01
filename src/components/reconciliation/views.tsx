@@ -32,10 +32,11 @@ const OUTCOME: Record<PumpLine['outcome'], { label: string; tone: StatusTone }> 
   offline: { label: 'Offline', tone: 'neutral' },
 };
 
-const head =
+/** The tables' head and body cells, edge to edge in their panel; shared with the charging tables. */
+export const head =
   'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-5 last:pr-5';
-const right = 'text-right';
-const cellBase = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
+export const right = 'text-right';
+export const cellBase = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
 /** The shift table sits inside the panel's padding, so its edge cells have none. */
 const shiftHead = 'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-0 last:pr-0';
 const shiftCell = 'border-t border-border px-3 py-3 first:pl-0 last:pr-0';
