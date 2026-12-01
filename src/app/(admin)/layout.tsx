@@ -7,8 +7,8 @@ import { AppLoadingScreen } from '@/components/AppLoadingScreen';
 import { CompanyTabs } from '@/components/admin/CompanyTabs';
 import { useAuthStore } from '@/store/auth-store';
 
-/** The platform's tenant list and phones: platform administrators only. Company admins have their own audit log. */
-const SUPERADMIN_ONLY_PATHS = ['/admin/companies', '/admin/sync-health', '/admin/tax-types'];
+/** The platform's tenant list, chargers and phones: platform administrators only. Company admins have their own audit log. */
+const SUPERADMIN_ONLY_PATHS = ['/admin/companies', '/admin/chargers', '/admin/sync-health', '/admin/tax-types'];
 
 /**
  * /admin is the platform for platform administrators, and "Company" (their

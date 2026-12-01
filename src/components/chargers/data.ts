@@ -84,6 +84,10 @@ export interface ChargePoint {
   ocpp_error_code: string | null;
   created_at: string;
   connectors: ChargeConnector[];
+  /** Where it is; absent on answers from before the platform list. */
+  company_id?: string | null;
+  company_name?: string | null;
+  station_name?: string | null;
 }
 
 /** Where and how the charger signs in. The password is shown once and never returned again. */
@@ -135,6 +139,9 @@ const FRESH = { headers: { 'x-no-cache': '1' } };
 
 export const getChargePoints = (stationId: string) =>
   api.get('/charge-points', { params: { station_id: stationId }, ...FRESH }).then((r) => r.data as ChargePoint[]);
+
+/** Every charger of every company, by company, station and name: the platform admin only. */
+export const getAllChargePoints = () => api.get('/charge-points', FRESH).then((r) => r.data as ChargePoint[]);
 
 export const addChargePoint = (body: NewChargePoint) =>
   api.post('/charge-points', body).then((r) => r.data as { charge_point: ChargePoint; connection: Connection });
@@ -310,9 +317,7 @@ const REPLY_WORDS: Record<string, { ok: boolean; words: string }> = {
   NotImplemented: { ok: false, words: 'not supported by this charger' },
 };
 
-/** The charger's answer in words: "Restart (soft): accepted". */
-export function replyOutcome(command: ChargerCommand, connector: number | undefined, reply: unknown): { ok: boolean; title: string } {
-  const label = commandLabel(command, connector);
+function outcomeOf(label: string, reply: unknown): { ok: boolean; title: string } {
   const status = reply && typeof reply === 'object' ? (reply as { status?: unknown }).status : undefined;
   if (typeof status === 'string') {
     const known = REPLY_WORDS[status] ?? { ok: false, words: status };
@@ -320,6 +325,49 @@ export function replyOutcome(command: ChargerCommand, connector: number | undefi
   }
   return { ok: true, title: `${label}: answered` };
 }
+
+/** The charger's answer in words: "Restart (soft): accepted". */
+export const replyOutcome = (command: ChargerCommand, connector: number | undefined, reply: unknown) =>
+  outcomeOf(commandLabel(command, connector), reply);
+
+/* ------------------------------------------------- Start and stop a charge */
+
+/*
+ * A station manager or company admin can start a charge on a connector (the
+ * cable must be in the car) or stop the one on it. The charger then reports
+ * the charge as usual, so it shows on the page like any other.
+ */
+
+export type ChargingAction = 'start' | 'stop';
+
+/** POST /pumps/:id/charging/start or /stop, on the connector's pump. */
+export const sendCharging = (pumpId: string, action: ChargingAction) =>
+  api.post(`/pumps/${pumpId}/charging/${action}`).then((r) => r.data as CommandResult);
+
+/** "Start charging on connector 1", "Stop charging on connector 2". */
+export const chargingLabel = (action: ChargingAction, connector: number) =>
+  `${action === 'start' ? 'Start' : 'Stop'} charging on connector ${connector}`;
+
+const READY_TO_START = new Set<string>(['Available', 'Preparing']);
+
+/**
+ * The button a connector offers: Stop while a charge is on it; Start while its
+ * charger is online, it is Available or Preparing, nothing charges and it is
+ * not out for maintenance; otherwise neither.
+ */
+export function chargingActionOf(
+  c: Pick<ChargeConnector, 'ocpp_status' | 'session'>,
+  online: boolean,
+  inMaintenance = false,
+): ChargingAction | null {
+  if (c.session?.status === 'charging') return 'stop';
+  if (online && !inMaintenance && c.ocpp_status && READY_TO_START.has(c.ocpp_status)) return 'start';
+  return null;
+}
+
+/** The charger's answer in words: "Start charging on connector 1: accepted". */
+export const chargingOutcome = (action: ChargingAction, connector: number, reply: unknown) =>
+  outcomeOf(chargingLabel(action, connector), reply);
 
 /** The settings a get-configuration reply carries, and the names the charger did not know. */
 export function configurationOf(reply: unknown): { keys: ConfigurationKey[]; unknown: string[] } {
@@ -1028,3 +1076,97 @@ export function unpaidByAttendant(sessions: ChargingSession[]): UnpaidGroup[] {
 /** "Charger 1 · connector 2". */
 export const sessionPlace = (s: Pick<ChargingSession, 'charger_name' | 'connector_id'>) =>
   `${s.charger_name || 'Charger'} · connector ${s.connector_id}`;
+
+/* ------------------------------------------------ Delivered against sold */
+
+/** One connector's kWh for a report day, or the station's; kWh have 2 decimals. */
+export interface EnergyFigures {
+  /** What the chargers delivered: the charges started that day, not void. */
+  delivered_kwh: number;
+  /** The sales that paid those charges, whenever paid, and sales typed by hand that day. */
+  sold_kwh: number;
+  /** Sold through a charge. */
+  paid_kwh: number;
+  /** Sold by hand on a charger connector, with no charge. */
+  typed_kwh: number;
+  /** Charges still charging or waiting for payment. */
+  waiting_kwh: number;
+  /** Charges marked not paid. */
+  unpaid_kwh: number;
+  /** Delivered minus sold: positive when more was delivered than sold. */
+  difference_kwh: number;
+  sessions: number;
+  sales: number;
+}
+
+export interface EnergyConnector extends EnergyFigures {
+  pump_id: string;
+  pump_number: number | null;
+  charger_name: string | null;
+  connector_id: number | null;
+}
+
+/** GET /charging-sessions/energy-check: connectors with nothing that day are left out. */
+export interface EnergyCheck {
+  date: string;
+  from: string;
+  to: string;
+  station_id: string;
+  totals: EnergyFigures;
+  connectors: EnergyConnector[];
+}
+
+const NO_ENERGY: EnergyFigures = {
+  delivered_kwh: 0,
+  sold_kwh: 0,
+  paid_kwh: 0,
+  typed_kwh: 0,
+  waiting_kwh: 0,
+  unpaid_kwh: 0,
+  difference_kwh: 0,
+  sessions: 0,
+  sales: 0,
+};
+
+/**
+ * The report day's kWh delivered by the station's chargers against kWh sold,
+ * per connector: 02:00 to 02:00 Kigali time, the day reconciliation counts.
+ */
+export const getEnergyCheck = (stationId: string, date: string) =>
+  api.get('/charging-sessions/energy-check', { params: { station_id: stationId, date }, ...FRESH }).then((r) => {
+    const d = (r.data ?? {}) as Partial<EnergyCheck>;
+    return { ...d, totals: { ...NO_ENERGY, ...d.totals }, connectors: Array.isArray(d.connectors) ? d.connectors : [] } as EnergyCheck;
+  });
+
+const hundredths = (n: number) => Math.round(n * 100) / 100;
+
+/** "+4.20 kWh", "−2.00 kWh", "0.00 kWh". */
+export function signedKwh(n: number): string {
+  const v = hundredths(n);
+  if (v === 0) return kwhText(0);
+  return `${v < 0 ? '−' : '+'}${kwhText(Math.abs(v))}`;
+}
+
+/**
+ * What explains a difference between delivered and sold, in words: charges
+ * still waiting for payment and charges not paid were delivered but not sold;
+ * sales typed by hand were sold with no charge. Whatever is left is "not
+ * explained". Empty when there is nothing to say.
+ */
+export function energyReasons(f: Pick<EnergyFigures, 'difference_kwh' | 'waiting_kwh' | 'unpaid_kwh' | 'typed_kwh'>): string[] {
+  const reasons: string[] = [];
+  if (f.waiting_kwh > 0) reasons.push(`${kwhText(f.waiting_kwh)} still waiting for payment`);
+  if (f.unpaid_kwh > 0) reasons.push(`${kwhText(f.unpaid_kwh)} not paid`);
+  if (f.typed_kwh > 0) reasons.push(`${kwhText(f.typed_kwh)} typed by hand`);
+  const rest = hundredths(f.difference_kwh - f.waiting_kwh - f.unpaid_kwh + f.typed_kwh);
+  if (rest !== 0) reasons.push(`${kwhText(Math.abs(rest))} not explained`);
+  return reasons;
+}
+
+/** "Charger 1 · connector 2", or the connector's number when the charger is unknown. */
+export function energyPlace(c: Pick<EnergyConnector, 'charger_name' | 'connector_id' | 'pump_number'>): string {
+  if (c.connector_id !== null && c.connector_id !== undefined) {
+    return sessionPlace({ charger_name: c.charger_name ?? '', connector_id: c.connector_id });
+  }
+  return c.pump_number === null || c.pump_number === undefined ? 'A charger connector' : `Number ${c.pump_number}`;
+}
