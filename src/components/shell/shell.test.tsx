@@ -31,7 +31,7 @@ describe('navFor', () => {
 
   it('gives the platform its own groups', () => {
     expect(labels('SUPERADMIN', 'platform')).toEqual([
-      'Platform: Overview, Companies, Stations, Pumps and chargers, Users',
+      'Platform: Overview, Companies, Stations, Pumps and chargers, Chargers, Users',
       'System: Sync health, Tax types, Audit log, Settings',
     ]);
   });
@@ -44,6 +44,7 @@ describe('activeItem', () => {
     ['/admin/companies', 'Companies'],
     ['/admin/companies/123', 'Companies'],
     ['/admin/tax-types', 'Tax types'],
+    ['/admin/chargers', 'Chargers'],
     ['/settings', 'Settings'],
   ])('%s selects %s', (path, label) => {
     expect(activeItem(platform, path)?.label).toBe(label);

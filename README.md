@@ -67,12 +67,12 @@ Rules for keeping the design consistent:
 | `/`, `/privacy`, `/terms`, `/cookies`, `/refunds` | everyone | Landing page and legal pages |
 | `/login`, `/reset-password`, `/set-password`, `/accept-invite` | staff | Sign-in, password reset, accepting an invitation |
 | `/dashboard` | admins, managers | The day at a glance |
-| `/transactions`, `/reconciliation` | admins, managers | Sales with filters and exports; daily expected against recorded takings |
-| `/attendants`, `/pumps`, `/fuel-prices` | admins, managers | People, pumps and chargers, prices and scheduled changes |
+| `/transactions`, `/reconciliation` | admins, managers | Sales with filters and exports; daily expected against recorded takings, and for chargers what they delivered against what was sold, charges waiting for payment and charges not paid |
+| `/attendants`, `/pumps`, `/fuel-prices` | admins, managers | People; pumps and chargers, with chargers connected over OCPP live, their charges, and commands (start, stop, unlock, read meter, restart); prices and scheduled changes |
 | `/stock` | admins, managers | Fuel and electricity stock: levels from the last count, deliveries with their cost, and counts |
 | `/customers`, `/vouchers` | admins; managers can read | Customers, cards, balances and statements; voucher batches and printable sheets |
-| `/notifications`, `/settings` | admins, managers | Alerts; your own account |
-| `/admin/...` | superadmin | Companies, stations, pumps, users, phone sync health, audit log |
+| `/notifications`, `/settings` | admins, managers | Alerts; your own account, and the station's MoMo merchant code for payments on chargers |
+| `/admin/...` | superadmin | Companies, stations, pumps, every connected charger, users, phone sync health, audit log |
 | `/design-system` | developers | Every component in every state |
 
 ## Layout

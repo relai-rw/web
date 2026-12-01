@@ -8,24 +8,31 @@ import { usePolled } from '@/components/overview/data';
 import { SessionPanel } from '@/components/chargers/sessions';
 import {
   DAY_SESSION_LIMIT,
+  energyPlace,
+  energyReasons,
   getChargePoints,
   getDaySessions,
+  getEnergyCheck,
   kigaliExact,
   kwhText,
   personName,
   sessionPlace,
   sessionWhen,
+  signedKwh,
   unpaidByAttendant,
   waitedWords,
   type ChargingSession,
+  type EnergyCheck,
+  type EnergyFigures,
 } from '@/components/chargers/data';
 import { cx } from '@/lib/cx';
 import { cellBase, head, right } from './views';
 
 /*
- * Charges on the station's chargers that ended without a sale: those still
- * waiting for payment, and those marked not paid, per attendant. Both are the
- * charges that started on the page's day, midnight to midnight in Kigali. A
+ * The station's chargers on the page's report day: kWh delivered against kWh
+ * sold, per connector; then the charges that ended without a sale, those
+ * still waiting for payment and those marked not paid, per attendant. All
+ * count the charges that started that day, 02:00 to 02:00 Kigali time. A
  * charge opens in its session view, where a manager can mark it not paid or
  * void it.
  */
@@ -94,6 +101,120 @@ function Body({
         <p className="m-0 border-t border-border px-5 py-3 text-13 text-text-secondary">{`Showing the latest ${DAY_SESSION_LIMIT} charges of the day.`}</p>
       ) : null}
     </>
+  );
+}
+
+/** The difference, highlighted when it is not zero, and what explains it. */
+function EnergyCells({ f, total = false }: { f: EnergyFigures; total?: boolean }) {
+  const off = Math.round(f.difference_kwh * 100) !== 0;
+  const reasons = energyReasons(f);
+  const edge = total ? 'border-border-strong' : undefined;
+  return (
+    <>
+      <td className={cx(cellBase, edge, right, 'font-mono text-13 whitespace-nowrap text-text', total && 'font-semibold')}>
+        {kwhText(f.delivered_kwh)}
+      </td>
+      <td className={cx(cellBase, edge, right, 'font-mono text-13 whitespace-nowrap text-text', total && 'font-semibold')}>
+        {kwhText(f.sold_kwh)}
+      </td>
+      <td
+        className={cx(
+          cellBase,
+          edge,
+          right,
+          'font-mono text-13 font-semibold whitespace-nowrap',
+          off ? 'bg-warning-tint text-warning' : 'text-text',
+        )}
+      >
+        {signedKwh(f.difference_kwh)}
+      </td>
+      <td className={cx(cellBase, edge, 'text-13', reasons.length ? 'text-text-secondary' : 'text-text-muted')}>
+        {reasons.length ? reasons.join(' · ') : '—'}
+      </td>
+    </>
+  );
+}
+
+/**
+ * The report day's kWh delivered by each connector against kWh sold, with
+ * the difference highlighted when it is not zero and explained in words:
+ * charges still waiting for payment, charges not paid, sales typed by hand.
+ */
+export function EnergyCheckPanel({ check, error, onRetry }: { check: EnergyCheck | null; error: string | null; onRetry: () => void }) {
+  return (
+    <Panel title="Chargers: delivered and sold" meta="Charges started this report day, 02:00 to 02:00 Kigali time · per connector" padded={false}>
+      {error && !check ? (
+        <div className="p-5">
+          <PanelError message="Delivered and sold could not be loaded." onRetry={onRetry} />
+        </div>
+      ) : !check ? (
+        <div className="p-5">
+          <PanelSkeleton rows={3} />
+        </div>
+      ) : check.connectors.length === 0 ? (
+        <p className="m-0 px-5 py-8 text-center text-14 text-text-secondary">No charge started and no charger sale was made this day.</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-200 border-collapse">
+              <caption className="sr-only">kWh delivered by the chargers and sold, per connector</caption>
+              <thead className="bg-surface-muted">
+                <tr>
+                  <th scope="col" className={head}>
+                    Connector
+                  </th>
+                  {['Delivered', 'Sold', 'Difference'].map((h) => (
+                    <th key={h} scope="col" className={cx(head, right)}>
+                      {h}
+                    </th>
+                  ))}
+                  <th scope="col" className={head}>
+                    Why
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {check.connectors.map((c) => (
+                  <tr key={c.pump_id}>
+                    <th scope="row" className={cx(cellBase, 'text-left font-normal')}>
+                      <span className="flex flex-col gap-0.5">
+                        <span className="text-14 font-semibold whitespace-nowrap text-text">{energyPlace(c)}</span>
+                        <span className="text-12 whitespace-nowrap text-text-muted">
+                          {[
+                            c.pump_number === null || c.connector_id === null ? null : `Number ${c.pump_number}`,
+                            plural(c.sessions, 'charge', 'charges'),
+                            plural(c.sales, 'sale', 'sales'),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </span>
+                    </th>
+                    <EnergyCells f={c} />
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-surface-muted">
+                  <th scope="row" className={cx(cellBase, 'border-border-strong text-left text-14 font-semibold text-text')}>
+                    <span className="flex flex-col gap-0.5">
+                      <span>Total</span>
+                      <span className="text-12 font-normal whitespace-nowrap text-text-muted">
+                        {`${plural(check.totals.sessions, 'charge', 'charges')} · ${plural(check.totals.sales, 'sale', 'sales')}`}
+                      </span>
+                    </span>
+                  </th>
+                  <EnergyCells f={check.totals} total />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p className="m-0 border-t border-border px-5 py-3 text-12 text-text-muted">
+            Sold counts the sales that paid these charges, whenever they were paid, and sales typed by hand on a connector this day.
+          </p>
+        </>
+      )}
+    </Panel>
   );
 }
 
@@ -290,15 +411,19 @@ export function UnpaidChargesPanel({
 }
 
 /**
- * The reconciliation day's charges that ended without a sale. Shown only at a
- * station with chargers connected to Relai (or with such charges), so a fuel
- * station's page stays as it was. Refreshed every 30 seconds.
+ * The reconciliation day at the station's chargers: delivered against sold,
+ * and the charges that ended without a sale. Shown only at a station with
+ * chargers connected to Relai (or with such charges), so a fuel station's page
+ * stays as it was; delivered against sold only where there are chargers.
+ * Refreshed every 30 seconds.
  */
 export function ChargingSection({ stationId, date, canManage }: { stationId: string; date: string; canManage: boolean }) {
   const key = `${stationId}|${date}`;
   const awaiting = usePolled(key, () => getDaySessions(stationId, 'awaiting_payment', date), POLL_MS);
   const unpaid = usePolled(key, () => getDaySessions(stationId, 'unpaid', date), POLL_MS);
   const chargers = usePolled(stationId, () => getChargePoints(stationId), null);
+  const hasChargers = (chargers.data ?? []).some((c) => c.station_id === stationId);
+  const energy = usePolled(hasChargers ? key : null, () => getEnergyCheck(stationId, date), POLL_MS);
   const [opened, setOpened] = useState<ChargingSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -306,7 +431,6 @@ export function ChargingSection({ stationId, date, canManage }: { stationId: str
     return () => window.clearInterval(t);
   }, []);
 
-  const hasChargers = (chargers.data ?? []).some((c) => c.station_id === stationId);
   const hasCharges = Boolean(awaiting.data?.length || unpaid.data?.length);
   if (!hasChargers && !hasCharges && !opened) return null;
 
@@ -317,10 +441,12 @@ export function ChargingSection({ stationId, date, canManage }: { stationId: str
   const reload = () => {
     awaiting.reload();
     unpaid.reload();
+    energy.reload();
   };
 
   return (
     <>
+      {hasChargers ? <EnergyCheckPanel check={energy.data} error={energy.error} onRetry={energy.reload} /> : null}
       <AwaitingPaymentPanel sessions={awaiting.data} error={awaiting.error} now={now} onRetry={awaiting.reload} onOpen={setOpened} />
       <UnpaidChargesPanel sessions={unpaid.data} error={unpaid.error} onRetry={unpaid.reload} onOpen={setOpened} />
       {shown ? (
