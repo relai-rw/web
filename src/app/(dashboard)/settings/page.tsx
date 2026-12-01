@@ -4,9 +4,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { KeyRound, Save } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
+import { useStationStore } from '@/store/station-store';
 import { Avatar, Banner, Button, PageHeader, Panel, TextField } from '@/components/ui';
 import { PanelError, PanelSkeleton } from '@/components/overview/panels';
 import { ROLE_LABEL } from '@/components/shell/nav';
+import { MOMO_QR_LINE, MomoFields, checkMomo, type MomoProblems, type StationRow } from '@/components/admin/StationModal';
 import { formatRwandaPhone, isValidRwandaPhone, normalizeRwandaPhone } from '@/lib/phone';
 
 interface Profile {
@@ -21,18 +23,102 @@ interface Profile {
 type Notice = { tone: 'success' | 'danger'; text: string } | null;
 
 /**
- * Your own account: name, phone, password. Not designed; restyled from the
- * components. Email is the sign-in address and only an admin changes it.
+ * Your own account: name, phone, password; and, for a station manager or
+ * company admin, the MoMo merchant code of the station chosen in the sidebar.
+ * Not designed; restyled from the components. Email is the sign-in address
+ * and only an admin changes it.
  */
 export default function SettingsPage() {
+  const role = useAuthStore((s) => s.user?.role);
+  const station = useStationStore((s) => s.currentStation);
+  const momo = (role === 'ADMIN' || role === 'MANAGER') && station ? station : null;
   return (
     <>
-      <PageHeader title="Settings" description="Your account" />
+      <PageHeader title="Settings" description={momo ? 'Your account and this station’s payment settings' : 'Your account'} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ProfilePanel />
         <PasswordPanel />
+        {momo ? <MomoPanel key={momo.id} station={momo} /> : null}
       </div>
     </>
+  );
+}
+
+/**
+ * The station's MoMo merchant code and name, which the attendant app shows as
+ * a QR for MoMo payments on chargers. "" clears one.
+ */
+function MomoPanel({ station }: { station: { id: string; name: string } }) {
+  const [saved, setSaved] = useState<{ code: string; name: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [problems, setProblems] = useState<MomoProblems>({});
+  const [notice, setNotice] = useState<Notice>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .get(`/stations/${station.id}`)
+      .then((r) => {
+        if (!live) return;
+        const s = r.data as StationRow;
+        const values = { code: s.momo_merchant_code ?? '', name: s.momo_merchant_name ?? '' };
+        setSaved(values);
+        setCode(values.code);
+        setName(values.name);
+        setLoadError(null);
+      })
+      .catch((err: Error) => live && setLoadError(err.message));
+    return () => {
+      live = false;
+    };
+  }, [station.id, nonce]);
+
+  const changed = saved !== null && (code.trim() !== saved.code || name.trim() !== saved.name);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const found = checkMomo(code, name);
+    setProblems(found);
+    setNotice(null);
+    if (found.code || found.name || !changed) return;
+    const next = { code: code.trim(), name: name.trim() };
+    setSaving(true);
+    try {
+      await api.patch(`/stations/${station.id}`, { momo_merchant_code: next.code, momo_merchant_name: next.name });
+      setSaved(next);
+      setCode(next.code);
+      setName(next.name);
+      setNotice({ tone: 'success', text: next.code ? 'The MoMo settings are saved.' : 'The MoMo settings are saved. With no code, the app shows no QR.' });
+    } catch (err) {
+      setNotice({ tone: 'danger', text: err instanceof Error ? err.message : 'The MoMo settings could not be saved.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Panel title="MoMo payments" meta={station.name}>
+      {loadError && !saved ? (
+        <PanelError message="The station’s MoMo settings could not be loaded." onRetry={() => setNonce((n) => n + 1)} />
+      ) : !saved ? (
+        <PanelSkeleton rows={2} />
+      ) : (
+        <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+          <p className="m-0 text-13 text-text-secondary">{MOMO_QR_LINE}</p>
+          {notice ? <Banner tone={notice.tone} title={notice.text} /> : null}
+          <MomoFields code={code} name={name} problems={problems} onCode={setCode} onName={setName} />
+          <div>
+            <Button kind="primary" htmlType="submit" icon={Save} loading={saving} disabled={!changed}>
+              Save MoMo settings
+            </Button>
+          </div>
+        </form>
+      )}
+    </Panel>
   );
 }
 
