@@ -783,7 +783,7 @@ const AFTER: Partial<Record<ChargerCommand, string>> = {
 /**
  * One charger in full: what it reported about itself, its connectors, its
  * latest charging sessions, the message log, and, for managers and company
- * admins, commands and settings.
+ * admins, commands, settings, and closing a charge without payment.
  * `charger` comes from the page's 5 second poll, so it stays current.
  */
 export function ChargerPanel({
@@ -999,7 +999,7 @@ export function ChargerPanel({
           </ul>
         </section>
 
-        <SessionsSection charger={charger} />
+        <SessionsSection charger={charger} canManage={canManage} />
 
         {canManage && active ? (
           <section aria-labelledby="charger-commands" className="flex flex-col gap-3">

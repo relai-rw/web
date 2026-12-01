@@ -25,6 +25,12 @@ describe('notification kinds', () => {
     expect(FILTER_KINDS).toContainEqual({ value: 'charging_finished', label: 'Charge finished' });
   });
 
+  it('names a charge not paid as a danger, and lets it be filtered', () => {
+    expect(kindOf('charging_unpaid')).toMatchObject({ label: 'Charge not paid', tone: 'danger' });
+    expect(kindOf('charging_unpaid').icon).toBeTruthy();
+    expect(FILTER_KINDS).toContainEqual({ value: 'charging_unpaid', label: 'Charge not paid' });
+  });
+
   it('lets them be filtered', () => {
     expect(FILTER_KINDS.slice(-2)).toEqual([
       { value: 'invoice_drafted', label: 'Invoice to check' },
