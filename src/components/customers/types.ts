@@ -132,6 +132,8 @@ export interface StatementEntry {
     id: string;
     station: string | null;
     pump_number: number | null;
+    /** "Pump 1", "Charger 4", or "Charger 8 · connector 2"; absent on older responses. */
+    pump_label?: string | null;
     product_type: string;
     unit: string;
     quantity: number;

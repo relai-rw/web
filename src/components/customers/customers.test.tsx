@@ -124,6 +124,18 @@ describe('StatementTable', () => {
     expect(within(rows[1]).getByText('Top-up · bank transfer')).toBeTruthy();
     expect(rows[1].textContent).toContain('+50,000');
   });
+
+  it("names a sale on a charger's connector as the API labels it", () => {
+    const statement: Statement = {
+      customer: { id: 'c1', name: 'Kivu' }, from: '2026-11-01', to: '2026-11-22', opening_balance: 0, closing_balance: 0,
+      entries: [
+        { id: 'e2', kind: 'sale', at: '2026-11-22T07:14:00Z', amount: -8170, balance_after: 0, method: null, reference: null, note: null, received_on: null,
+          sale: { id: 's1', station: 'Kigali Central', pump_number: 9, pump_label: 'Charger 8 · connector 2', product_type: 'EV_DC_FAST', unit: 'KWH', quantity: 21.5, discount_amount: 0, total_amount: 8170, vehicle_plate: null, attendant: 'Aline Uwase', card: null, at: '2026-11-22T07:14:00Z' } },
+      ],
+    };
+    render(<StatementTable statement={statement} now={NOW} />);
+    expect(screen.getByText('Kigali Central · Charger 8 · connector 2')).toBeTruthy();
+  });
 });
 
 describe('CustomersTable month column', () => {

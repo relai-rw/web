@@ -107,7 +107,7 @@ function CustomerView() {
   const entriesShown = entries.slice((Math.min(entryPage, entryPages) - 1) * PAGE, Math.min(entryPage, entryPages) * PAGE);
   const detailOf = (e: Statement['entries'][number]) =>
     e.sale
-      ? `${e.sale.station ?? 'Station'}${e.sale.pump_number ? ` · Pump ${e.sale.pump_number}` : ''}`
+      ? `${e.sale.station ?? 'Station'}${e.sale.pump_label ? ` · ${e.sale.pump_label}` : e.sale.pump_number ? ` · Pump ${e.sale.pump_number}` : ''}`
       : `${{ topup: 'Top-up', refund: 'Refund of an undone sale', adjustment: 'Adjustment', sale: 'Sale' }[e.kind]}${e.method ? ` · ${{ bank: 'bank transfer', momo: 'MoMo', cash: 'cash' }[e.method]}` : ''}`;
   const downloadStatement = () => {
     const st = statement.data;
