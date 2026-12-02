@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DatePicker, Dropdown, Input, Segmented, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { ChevronDown, ChevronLeft, ChevronRight, Eye, Flag, FlagOff, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, Flag, FlagOff, Search, X, Zap } from 'lucide-react';
 import api from '@/lib/api';
 import ExportButton from '@/components/ExportButton';
 import { Banner, Button, PageHeader, RowMenu, StatusChip, Tag } from '@/components/ui';
@@ -12,12 +12,14 @@ import { focusRing } from '@/components/ui/focus';
 import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overview/panels';
 import { kigaliWindow, ymd } from '@/lib/kigali';
 import { cx } from '@/lib/cx';
-import { isPaymentFilter } from '@/lib/links';
+import { isPaymentFilter, readSaleLink } from '@/lib/links';
 import { saleTax, taxLabel } from '@/lib/tax';
 import { formatMeter, pointLabel, productChoices, productCode, productColor, productName } from '@/lib/product-types';
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
-import { STATUS, SaleDrawer, dateTime, type Sale } from '@/components/transactions/SaleDrawer';
+import { STATUS, SaleDrawer, dateTime, findSale, type Sale } from '@/components/transactions/SaleDrawer';
+import { SessionPanel } from '@/components/chargers/sessions';
+import type { SessionSale } from '@/components/chargers/data';
 import { PAY, payLabel } from '@/components/transactions/pay';
 
 type Preset = 'today' | '7d' | '30d' | '90d';
@@ -110,11 +112,50 @@ function TransactionsView() {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [stamp] = useState(() => ymd(Date.now()));
   const [nonce, setNonce] = useState(0);
-  const [pumps, setPumps] = useState<Array<{ id: string; pump_number: number; product_type: string }>>([]);
+  const [pumps, setPumps] = useState<Array<{ id: string; pump_number: number; product_type: string; charger_name: string | null; ocpp_connector_id: number | null }>>([]);
   const [attendants, setAttendants] = useState<Array<{ id: string; name: string }>>([]);
   const [open, setOpen] = useState<Sale | null>(null);
   const [flagging, setFlagging] = useState(false);
   const [menuProblem, setMenuProblem] = useState<string | null>(null);
+  // A charger sale's charge, open in its session view, with the sale it was opened from.
+  const [charge, setCharge] = useState<{ id: string; sale: Sale } | null>(null);
+  // A link from a charge's session view asks for its sale to be open.
+  const [saleLink, setSaleLink] = useState(() => readSaleLink(params));
+
+  useEffect(() => {
+    if (!stationId || !saleLink) return;
+    let live = true;
+    findSale(stationId, saleLink.sale, saleLink.at)
+      .then((found) => {
+        if (!live) return;
+        setSaleLink(undefined);
+        if (found) setOpen(found);
+        else setMenuProblem('That sale is not at this station. Choose its station in the sidebar.');
+      })
+      .catch((err: Error) => {
+        if (!live) return;
+        setSaleLink(undefined);
+        setMenuProblem(err.message || 'The sale could not be opened.');
+      });
+    return () => {
+      live = false;
+    };
+  }, [stationId, saleLink]);
+
+  /** "Open the sale" in a charge's session view: the sale it was opened from, or the one that paid for it now. */
+  const openChargeSale = async (sale: SessionSale) => {
+    const from = charge?.sale ?? null;
+    setCharge(null);
+    if (from?.id === sale.id) return setOpen(from);
+    if (!stationId) return;
+    try {
+      const found = await findSale(stationId, sale.id, sale.timestamp);
+      if (found) setOpen(found);
+      else setMenuProblem('That sale is not at this station.');
+    } catch (err) {
+      setMenuProblem(err instanceof Error ? err.message : 'The sale could not be opened.');
+    }
+  };
 
   /** "Remove flag" from a row's menu: no reason needed, so it acts at once. */
   const unflag = async (sale: Sale) => {
@@ -201,6 +242,8 @@ function TransactionsView() {
             id: String(r.id),
             pump_number: Number(r.pump_number),
             product_type: String(r.product_type ?? r.fuel_type),
+            charger_name: typeof r.charger_name === 'string' ? r.charger_name : null,
+            ocpp_connector_id: r.ocpp_connector_id == null ? null : Number(r.ocpp_connector_id),
           })),
         );
         setAttendants(
@@ -242,7 +285,7 @@ function TransactionsView() {
     const tax = saleTax(s);
     return {
       time: dateTime(s.timestamp),
-      pump: s.pumps ? pointLabel(s.pumps.pump_number, s.product_type) : '',
+      pump: s.pumps ? pointLabel(s.pumps.pump_number, s.product_type, s.pumps) : '',
       product: productName(s.product_type),
       quantity: formatMeter(s.quantity, s.unit),
       price: s.unit_price,
@@ -352,7 +395,7 @@ function TransactionsView() {
           className="w-full sm:w-34"
           options={[...pumps]
             .sort((a, b) => a.pump_number - b.pump_number)
-            .map((p) => ({ value: p.id, label: pointLabel(p.pump_number, p.product_type) }))}
+            .map((p) => ({ value: p.id, label: pointLabel(p.pump_number, p.product_type, p) }))}
         />
         <Select
           aria-label="Status"
@@ -517,7 +560,31 @@ function TransactionsView() {
                         </button>
                       </td>
                       <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>
-                        {s.pumps ? pointLabel(s.pumps.pump_number, s.product_type) : '—'}
+                        {s.charging_session_id ? (
+                          <span className="inline-flex items-center gap-2">
+                            {s.pumps ? pointLabel(s.pumps.pump_number, s.product_type, s.pumps) : '—'}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCharge({ id: s.charging_session_id!, sale: s });
+                              }}
+                              aria-label={`Charge: open the session for the sale at ${dateTime(s.timestamp)}`}
+                              title="From a charge: open its session"
+                              className={cx(
+                                'inline-flex cursor-pointer items-center gap-0.5 rounded-badge border-0 bg-transparent p-0 text-12 font-medium text-link hover:underline',
+                                focusRing,
+                              )}
+                            >
+                              <Zap size={12} aria-hidden />
+                              Charge
+                            </button>
+                          </span>
+                        ) : s.pumps ? (
+                          pointLabel(s.pumps.pump_number, s.product_type, s.pumps)
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className={cell}>
                         <Tag color={productColor(s.product_type)} className="whitespace-nowrap">
@@ -553,6 +620,16 @@ function TransactionsView() {
                           label={`Actions for the sale at ${dateTime(s.timestamp)}`}
                           items={[
                             { key: 'open', label: 'View details', icon: Eye, onClick: () => setOpen(s) },
+                            ...(s.charging_session_id
+                              ? [
+                                  {
+                                    key: 'charge',
+                                    label: 'Open the charge',
+                                    icon: Zap,
+                                    onClick: () => setCharge({ id: s.charging_session_id!, sale: s }),
+                                  },
+                                ]
+                              : []),
                             ...(canFlag
                               ? [
                                   s.is_flagged
@@ -611,7 +688,17 @@ function TransactionsView() {
           setOpen(s);
           setSales((list) => (list ?? []).map((x) => (x.id === s.id ? s : x)));
         }}
+        onOpenCharge={open?.charging_session_id ? () => setCharge({ id: open.charging_session_id!, sale: open }) : undefined}
       />
+      {charge ? (
+        <SessionPanel
+          key={charge.id}
+          sessionId={charge.id}
+          canManage={canFlag}
+          onClose={() => setCharge(null)}
+          onOpenSale={(sale) => void openChargeSale(sale)}
+        />
+      ) : null}
     </>
   );
 }

@@ -25,7 +25,7 @@ export function reviewBanner(r: StationToday['reconciliation']) {
   const open = r.items.filter((i) => !i.resolution);
   const day = reportDay(r.date).split(' ')[0];
   const parts = open.slice(0, 2).map((i) => {
-    const label = pointLabel(i.pumpNumber, i.productType);
+    const label = pointLabel(i.pumpNumber, i.productType, i);
     if (i.reason === 'readings_missing') return `${label} has no closing meter reading`;
     const d = i.volumeDifference ?? 0;
     return `${label} is ${formatMeter(Math.abs(d), i.unit)} ${d < 0 ? 'short against' : 'over'} recorded sales`;

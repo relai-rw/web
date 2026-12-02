@@ -1,31 +1,24 @@
 'use client';
 
-import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { App, Input, Modal, Select } from 'antd';
+import { App, Input, Select } from 'antd';
 import { MapPinPlus, Pencil, Search, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
-import { Banner, Button, PageHeader, Panel, TextField } from '@/components/ui';
+import { Banner, Button, PageHeader, Panel } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
 import { cx } from '@/lib/cx';
 import { useAuthStore } from '@/store/auth-store';
 import { ReconciliationButton } from '@/components/admin/ReconciliationButton';
+import { StationModal, type StationRow } from '@/components/admin/StationModal';
 
-interface StationRow {
-  id: string;
-  name: string;
-  location: string | null;
-  company_id: string;
-  created_at: string;
-  companies?: { id: string; name: string } | null;
-}
 const PAGE = 20;
 
 /**
  * Stations: the platform's list across companies, or a company admin's own.
  * Not designed; restyled from the components. Create, rename, move address,
- * delete.
+ * set the MoMo merchant code for chargers, delete.
  */
 export default function StationsPage() {
   return (
@@ -278,79 +271,5 @@ function StationsView() {
         />
       ) : null}
     </>
-  );
-}
-
-function StationModal({
-  station,
-  platform,
-  companies,
-  defaultCompany,
-  onClose,
-  onDone,
-}: {
-  station: StationRow | null;
-  platform: boolean;
-  companies: Array<{ id: string; name: string }>;
-  defaultCompany?: string;
-  onClose: () => void;
-  onDone: (m: string) => void;
-}) {
-  const [name, setName] = useState(station?.name ?? '');
-  const [location, setLocation] = useState(station?.location ?? '');
-  const [companyId, setCompanyId] = useState<string | undefined>(station?.company_id ?? defaultCompany);
-  const [problem, setProblem] = useState('');
-  const [saving, setSaving] = useState(false);
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
-    if (name.trim().length < 2) return setProblem('Enter the station name.');
-    if (!station && !companyId) return setProblem('Choose the company it belongs to.');
-    setSaving(true);
-    try {
-      if (station) await api.patch(`/stations/${station.id}`, { name: name.trim(), location: location.trim() });
-      else await api.post('/stations', { name: name.trim(), location: location.trim(), company_id: companyId });
-      onDone(station ? `${name.trim()} is updated.` : `${name.trim()} is added. Add its pumps and prices next.`);
-    } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'The station could not be saved.');
-      setSaving(false);
-    }
-  };
-  return (
-    <Modal
-      open
-      onCancel={onClose}
-      title={station ? `Edit ${station.name}` : 'Add station'}
-      okText={station ? 'Save' : 'Add station'}
-      onOk={() => submit()}
-      confirmLoading={saving}
-      destroyOnHidden
-    >
-      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-        {problem ? <Banner tone="danger" title={problem} /> : null}
-        {platform && !station ? (
-          <div className="flex flex-col gap-2">
-            <label htmlFor="st-company" className="text-13 font-medium text-text-secondary">
-              Company
-            </label>
-            <Select
-              id="st-company"
-              value={companyId}
-              onChange={setCompanyId}
-              showSearch
-              optionFilterProp="label"
-              placeholder="Choose a company"
-              options={companies.map((c) => ({ value: c.id, label: c.name }))}
-            />
-          </div>
-        ) : null}
-        <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        <TextField
-          label="Address"
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-          hint="Street and district, as on the sign: KN 3 Rd, Nyarugenge."
-        />
-      </form>
-    </Modal>
   );
 }

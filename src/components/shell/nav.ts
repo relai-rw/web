@@ -7,7 +7,10 @@ import {
   Fuel,
   LayoutDashboard,
   MapPin,
+  MessageSquareWarning,
+  PlugZap,
   ReceiptText,
+  Receipt,
   Scale,
   ScrollText,
   Settings,
@@ -30,7 +33,7 @@ export interface NavLink {
   /** Paths that also select this item, beyond href and its sub-paths. */
   match?: string[];
   /** Which count, if any, the item shows. */
-  count?: 'review' | 'unread';
+  count?: 'review' | 'unread' | 'issues';
 }
 
 export interface NavGroup {
@@ -53,6 +56,8 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
           { href: '/admin/companies', label: 'Companies', icon: Building2 },
           { href: '/admin/stations', label: 'Stations', icon: MapPin },
           { href: '/admin/pumps', label: 'Pumps and chargers', icon: Fuel },
+          // Every charger connected over OCPP, online or not, across companies.
+          { href: '/admin/chargers', label: 'Chargers', icon: PlugZap },
           { href: '/admin/users', label: 'Users', icon: Users },
         ],
       },
@@ -90,6 +95,8 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
           ? [{ href: '/tax', label: 'Tax and EBM', icon: FileText }]
           : []),
         { href: '/pumps', label: 'Pumps and chargers', icon: Fuel },
+        // What attendants report from the app: a broken pump, a charger that stops, a power cut.
+        { href: '/issues', label: 'Issues', icon: MessageSquareWarning, count: 'issues' },
         { href: '/stock', label: 'Stock', icon: Warehouse },
         { href: '/attendants', label: 'Attendants', icon: Users },
         { href: '/fuel-prices', label: 'Prices', icon: Tag },
@@ -105,6 +112,8 @@ export function navFor(user: AuthUser, area: ShellArea): NavGroup[] {
             items: [
               { href: '/customers', label: 'Customers', icon: IdCard },
               { href: '/vouchers', label: 'Vouchers', icon: Ticket },
+              // Sales on account, billed weekly or monthly: managers read, company admins act.
+              { href: '/invoices', label: 'Invoices', icon: Receipt },
             ],
           },
         ]

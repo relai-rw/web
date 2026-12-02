@@ -131,7 +131,7 @@ export function PointCard({
   onLog: () => void;
 }) {
   const s = LIVE[point.status];
-  const label = pointLabel(point.pump_number, point.product_type);
+  const label = pointLabel(point.pump_number, point.product_type, point);
   const menu = [
     ...(canManage
       ? point.maintenance
@@ -218,7 +218,18 @@ export function PointCard({
 }
 
 /** One banner per point out of service: since when, who, why, and what it means for tonight. */
-export function MaintenanceBanners({ points, now, onLog }: { points: Point[]; now: number; onLog: () => void }) {
+export function MaintenanceBanners({
+  points,
+  now,
+  onLog,
+  labelFor,
+}: {
+  points: Point[];
+  now: number;
+  onLog: () => void;
+  /** A name other than "Charger 7": a connector of a connected charger is "Charger 1 · connector 2". */
+  labelFor?: (p: Point) => string | null;
+}) {
   const out = points.filter((p) => p.maintenance);
   return (
     <>
@@ -227,7 +238,7 @@ export function MaintenanceBanners({ points, now, onLog }: { points: Point[]; no
           key={p.id}
           tone="warning"
           icon={Wrench}
-          title={`${pointLabel(p.pump_number, p.product_type)} has been offline since ${sinceLabel(p.maintenance!.startedAt, now)}`}
+          title={`${labelFor?.(p) ?? pointLabel(p.pump_number, p.product_type, p)} has been offline since ${sinceLabel(p.maintenance!.startedAt, now)}`}
           action={{ label: 'View maintenance log', onClick: onLog }}
         >
           {`Taken out for maintenance${p.maintenance!.startedBy ? ` by ${p.maintenance!.startedBy}` : ''}: ${p.maintenance!.reason}. It shows as Offline in reconciliation until it is back in service.`}
@@ -251,7 +262,7 @@ export function StartMaintenanceModal({
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const label = point ? pointLabel(point.pump_number, point.product_type) : '';
+  const label = point ? pointLabel(point.pump_number, point.product_type, point) : '';
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!point) return;
@@ -317,7 +328,7 @@ export function EndMaintenanceModal({
   const [resolution, setResolution] = useState('');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const label = point ? pointLabel(point.pump_number, point.product_type) : '';
+  const label = point ? pointLabel(point.pump_number, point.product_type, point) : '';
   const submit = async () => {
     if (!point) return;
     setSaving(true);
@@ -464,7 +475,7 @@ export function PumpReportDrawer({ point, onClose }: { point: Point | null; onCl
       })),
     [series],
   );
-  const label = point ? pointLabel(point.pump_number, point.product_type) : '';
+  const label = point ? pointLabel(point.pump_number, point.product_type, point) : '';
   return (
     <Drawer open={point !== null} onClose={onClose} title={`${label} report`} size="large">
       <div className="flex flex-col gap-5">
@@ -600,11 +611,14 @@ export function AddPointModal({
   open,
   onClose,
   onDone,
+  onConnectCharger,
 }: {
   stationId: string;
   open: boolean;
   onClose: () => void;
   onDone: () => void;
+  /** Switches to "Connect a charger", for a charger that talks to Relai over OCPP. */
+  onConnectCharger?: () => void;
 }) {
   const [number, setNumber] = useState<number | null>(null);
   const [product, setProduct] = useState<ProductType[]>(DEFAULT_PUMP_PRODUCTS);
@@ -662,6 +676,15 @@ export function AddPointModal({
       <div className="flex flex-col gap-4">
         {problem ? <Banner tone="danger" title={problem} /> : null}
         <PumpProductField id="pt-product" value={product} onChange={setProduct} />
+        {ev && onConnectCharger ? (
+          <Banner
+            tone="info"
+            title="Does this charger connect to Relai?"
+            action={{ label: 'Connect a charger', onClick: onConnectCharger }}
+          >
+            A charger with OCPP settings reports its own status here. Add it with Connect a charger instead. This form is for a charger the attendants record by hand.
+          </Banner>
+        ) : null}
         <div className="flex flex-col gap-2">
           <label htmlFor="pt-number" className="text-13 font-medium text-text-secondary">
             Number
