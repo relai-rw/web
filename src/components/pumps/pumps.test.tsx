@@ -31,7 +31,7 @@ describe('pump cards', () => {
   it('describes a pump by product and price, a charger by connector and power too', () => {
     expect(pointMeta(point())).toBe('Gasoline · RWF 1,633 per litre');
     expect(pointMeta(point({ kind: 'charger', product_type: 'EV_DC_FAST', unit: 'KWH', connector_type: 'CCS', power_kw: 60, price_per_unit: 380 }))).toBe(
-      'DC fast · CCS2 · 60 kW · RWF 380 per kWh',
+      'EV charging · CCS2 · 60 kW · RWF 380 per kWh',
     );
     expect(pointMeta(point({ price_per_unit: null }))).toBe('Gasoline · no price set');
   });
@@ -107,7 +107,7 @@ describe('pump cards', () => {
   });
 });
 
-describe('adding a pump or charger', () => {
+describe('adding a pump', () => {
   const options = async () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'What it sells' }));
     return [...document.querySelectorAll('.ant-select-item-option')].map((o) => o.textContent);
@@ -118,6 +118,7 @@ describe('adding a pump or charger', () => {
     post.mockResolvedValue({ data: {} });
     const onDone = vi.fn();
     render(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={onDone} />);
+    expect(screen.getByText('Add a pump')).toBeTruthy();
     expect(screen.getByTitle('Gasoline and diesel')).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Number' })).toHaveProperty('value', '3'));
     await userEvent.click(screen.getByRole('button', { name: 'Add pump' }));
@@ -125,31 +126,44 @@ describe('adding a pump or charger', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
-  it('offers the five sets and no AC charging', async () => {
+  it('offers fuel only, with no connector or power to fill in', async () => {
     get.mockResolvedValue({ data: { nextNumber: 1 } });
     render(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={vi.fn()} />);
-    expect(await options()).toEqual(['Gasoline and diesel', 'Gasoline', 'Diesel', 'EV · DC fast', 'EV · DC ultra']);
+    expect(await options()).toEqual(['Gasoline and diesel', 'Gasoline', 'Diesel']);
+    expect(screen.queryByRole('combobox', { name: 'Connector' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: 'Rated power (kW)' })).toBeNull();
+    expect(screen.queryByText('Does this charger connect to Relai?')).toBeNull();
   });
 
-  it('points a charger that connects to Relai to Connect a charger', async () => {
+  it('says a charger is added with Connect a charger, and opens it for those who may', async () => {
     get.mockResolvedValue({ data: { nextNumber: 6 } });
     const onConnectCharger = vi.fn();
-    render(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={vi.fn()} onConnectCharger={onConnectCharger} />);
-    expect(screen.queryByText('Does this charger connect to Relai?')).toBeNull();
-    await options();
-    await userEvent.click(screen.getByTitle('EV · DC ultra'));
-    expect(screen.getByText('Does this charger connect to Relai?')).toBeTruthy();
+    const { rerender } = render(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={vi.fn()} onConnectCharger={onConnectCharger} />);
+    expect(screen.getByText(/An EV charger is added with/).textContent).toBe('An EV charger is added with Connect a charger, so it reports its own meter.');
     await userEvent.click(screen.getByRole('button', { name: 'Connect a charger' }));
     expect(onConnectCharger).toHaveBeenCalled();
+
+    rerender(<AddPointModal stationId="s1" open onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByText(/An EV charger is added with/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect a charger' })).toBeNull();
   });
 
-  it('keeps an AC charger’s own product when editing it, but not as a choice', async () => {
+  it('does not let a fuel pump become a charger when editing it', async () => {
+    render(<PumpProductField id="ps" value={['DIESEL']} onChange={vi.fn()} current={{ product_type: 'DIESEL' }} />);
+    expect(await options()).toEqual(['Gasoline and diesel', 'Gasoline', 'Diesel']);
+  });
+
+  it('keeps an AC or DC ultra charger’s own product when editing it, but offers only EV charging', async () => {
     const onChange = vi.fn();
-    render(<PumpProductField id="ps" value={['EV_AC']} onChange={onChange} current={{ product_type: 'EV_AC' }} />);
+    const { unmount } = render(<PumpProductField id="ps" value={['EV_AC']} onChange={onChange} current={{ product_type: 'EV_AC' }} />);
     expect(screen.getByTitle('EV · AC (no longer offered)')).toBeTruthy();
-    expect(await options()).toContain('EV · AC (no longer offered)');
+    expect(await options()).toEqual(['EV charging', 'EV · AC (no longer offered)']);
     expect(document.querySelector('.ant-select-item-option-disabled')?.textContent).toBe('EV · AC (no longer offered)');
-    await userEvent.click(screen.getByTitle('EV · DC fast'));
+    await userEvent.click(screen.getByTitle('EV charging'));
     expect(onChange).toHaveBeenCalledWith(['EV_DC_FAST']);
+    unmount();
+
+    render(<PumpProductField id="pu" value={['EV_DC_ULTRA']} onChange={vi.fn()} current={{ product_types: ['EV_DC_ULTRA'] }} />);
+    expect(screen.getByTitle('EV · DC ultra (no longer offered)')).toBeTruthy();
   });
 });

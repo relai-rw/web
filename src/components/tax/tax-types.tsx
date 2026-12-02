@@ -13,7 +13,7 @@ import { cell, head } from './figures';
 export const TYPE_RATE: Record<TaxType, number> = { A: 0, B: 18, C: 0, D: 0 };
 
 /** A sale of each product for the worked example: RWF 58,760 of gasoline holds RWF 8,963.39 at 18%. */
-const EXAMPLE_TOTAL: Record<string, number> = { GASOLINE: 58760, DIESEL: 73175, EV_DC_FAST: 14630, EV_DC_ULTRA: 19456 };
+const EXAMPLE_TOTAL: Record<string, number> = { GASOLINE: 58760, DIESEL: 73175, EV_DC_FAST: 14630 };
 
 /** "58,760 → VAT 8,963.39", or "14,630 → no VAT" for an exempt product. */
 export function exampleText(product: string, rate: number): string {

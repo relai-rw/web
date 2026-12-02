@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 const FACTS = [
   { value: '4', unit: 'taps', label: 'to record a sale on the attendant app' },
   { value: '2', unit: 'min', label: 'until a transaction locks and cannot be edited' },
-  { value: '4', unit: 'products', label: 'on one platform: gasoline, diesel, EV DC fast and EV DC ultra' },
+  { value: '3', unit: 'products', label: 'on one platform: gasoline, diesel and EV charging' },
   { value: '7', unit: 'days', label: 'an attendant stays signed in on the phone, offline included' },
 ];
 
@@ -61,7 +61,7 @@ const BENEFITS = [
   },
   {
     title: 'Ready for EV charging',
-    text: 'Charge points sit alongside pumps, priced per kilowatt hour by tier, on the same reports. Type 2, CCS, CHAdeMO, GB/T and Tesla connectors are supported.',
+    text: 'Charge points sit alongside pumps, priced per kilowatt hour, on the same reports. Type 2, CCS, CHAdeMO, GB/T and Tesla connectors are supported.',
   },
   {
     title: 'Records your accountant can use',
