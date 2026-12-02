@@ -47,8 +47,13 @@ const networkAdapter = axios.getAdapter(axios.defaults.adapter);
 api.defaults.adapter = async (config) => {
   const key = cacheKey(config);
   if (!key) {
+    // `x-no-cache` marks a read that must be fresh, such as a 5 second poll. It
+    // is a note to this cache, not to the API (whose CORS rules would refuse
+    // it), and a read changes nothing, so the cache is kept.
+    const fresh = Boolean(config.headers?.['x-no-cache']);
+    if (fresh) config.headers.delete('x-no-cache');
     const response = await networkAdapter(config);
-    clearApiCache();
+    if (!fresh) clearApiCache();
     return response;
   }
 

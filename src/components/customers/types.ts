@@ -5,10 +5,34 @@ export interface Discount {
   amount_per_unit: number;
 }
 
-export type CustomerState = 'active' | 'low_balance' | 'empty' | 'suspended';
+/**
+ * A prepaid customer's state is about the balance (low_balance, empty); an
+ * invoice customer's is about what they owe (overdue, credit_full).
+ */
+export type CustomerState = 'active' | 'low_balance' | 'empty' | 'suspended' | 'overdue' | 'credit_full';
+
+/**
+ * How a customer pays. prepaid: a balance topped up in advance (sales paid
+ * ACCOUNT). invoice: sales go on account (INVOICE) and are invoiced weekly or
+ * monthly.
+ */
+export type Billing = 'prepaid' | 'invoice';
+export type BillingPeriod = 'weekly' | 'monthly';
+
+/** The billing terms, on list rows, the customer, and POST/PATCH bodies (company admins only). */
+export interface BillingTerms {
+  billing: Billing;
+  /** RWF; null is no limit. */
+  credit_limit: number | null;
+  billing_period: BillingPeriod | null;
+  /** Days after an invoice is issued that it falls due, 0 to 120. */
+  payment_terms_days: number | null;
+  /** Refuse sales on account while an issued invoice is past due. */
+  stop_when_overdue: boolean;
+}
 
 /** GET /customers: one row. */
-export interface CustomerRow {
+export interface CustomerRow extends Partial<BillingTerms> {
   id: string;
   kind: 'company' | 'person';
   name: string;
@@ -25,6 +49,8 @@ export interface CustomerRow {
   month_discount: number;
   month_quantity: number;
   last_used_at: string | null;
+  /** RWF owed on account: not yet invoiced plus unpaid on invoices. 0 for prepaid. */
+  owed?: number;
 }
 
 export interface CustomerTotals {
@@ -54,8 +80,26 @@ export interface Card {
   created_at: string;
 }
 
+/** What an invoice customer owes now; null on a prepaid customer. */
+export interface CustomerAccount {
+  /** Sales on account not on an invoice yet. */
+  unbilled: number;
+  /** Left to pay on issued invoices. */
+  invoiced_unpaid: number;
+  /** unbilled + invoiced_unpaid */
+  owed: number;
+  /** The part of invoiced_unpaid past its due date. */
+  overdue: number;
+  /** The earliest due date among unpaid invoices, YYYY-MM-DD. */
+  oldest_due: string | null;
+  /** Null when there is no credit limit. */
+  credit_left: number | null;
+  /** Why sales on account are refused right now, if they are. */
+  blocked: null | 'credit_limit' | 'overdue';
+}
+
 /** GET /customers/:id */
-export interface Customer {
+export interface Customer extends Partial<BillingTerms> {
   id: string;
   company_id: string;
   kind: 'company' | 'person';
@@ -71,6 +115,7 @@ export interface Customer {
   discounts: Discount[];
   cards: Card[];
   month: { sales: number; discount: number; quantity: number; stations: number };
+  account?: CustomerAccount | null;
 }
 
 export interface StatementEntry {
@@ -87,6 +132,8 @@ export interface StatementEntry {
     id: string;
     station: string | null;
     pump_number: number | null;
+    /** "Pump 1", "Charger 4", or "Charger 8 · connector 2"; absent on older responses. */
+    pump_label?: string | null;
     product_type: string;
     unit: string;
     quantity: number;
@@ -118,6 +165,11 @@ export interface CustomerInput {
   low_balance_alert?: number | null;
   discounts?: Discount[];
   status?: 'active' | 'suspended';
+  billing?: Billing;
+  credit_limit?: number | null;
+  billing_period?: BillingPeriod | null;
+  payment_terms_days?: number | null;
+  stop_when_overdue?: boolean;
 }
 
 export interface CardInput {

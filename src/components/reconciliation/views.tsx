@@ -32,10 +32,11 @@ const OUTCOME: Record<PumpLine['outcome'], { label: string; tone: StatusTone }> 
   offline: { label: 'Offline', tone: 'neutral' },
 };
 
-const head =
+/** The tables' head and body cells, edge to edge in their panel; shared with the charging tables. */
+export const head =
   'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-5 last:pr-5';
-const right = 'text-right';
-const cellBase = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
+export const right = 'text-right';
+export const cellBase = 'border-t border-border px-3 py-3 first:pl-5 last:pr-5';
 /** The shift table sits inside the panel's padding, so its edge cells have none. */
 const shiftHead = 'px-3 py-2.5 text-left type-overline text-11 font-medium whitespace-nowrap text-text-muted first:pl-0 last:pr-0';
 const shiftCell = 'border-t border-border px-3 py-3 first:pl-0 last:pr-0';
@@ -114,7 +115,7 @@ export function PumpTable({
                       className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left"
                     >
                       <span className="text-14 font-semibold whitespace-nowrap text-text">
-                        {pointLabel(l.pumpNumber, l.productType)}
+                        {pointLabel(l.pumpNumber, l.productType, l)}
                       </span>
                       <ProductTags types={pumpProducts(l)} />
                     </button>
@@ -262,27 +263,55 @@ export function AttendantTable({ report }: { report: Report }) {
   );
 }
 
-const PAY: Record<string, string> = { CASH: 'Cash', MOMO: 'MoMo', CARD: 'Bank card', ACCOUNT: 'Prepaid balance', VOUCHER: 'Prepaid voucher' };
-const PAY_DOT: Record<string, string> = { CASH: 'bg-pay-cash', MOMO: 'bg-pay-momo', CARD: 'bg-pay-card', ACCOUNT: 'bg-pay-account', VOUCHER: 'bg-pay-voucher' };
-const TILL: Record<string, string> = { CASH: 'Yes', MOMO: 'MoMo wallet', CARD: 'Card terminal', ACCOUNT: 'No · paid earlier', VOUCHER: 'No · paid earlier' };
+const PAY: Record<string, string> = {
+  CASH: 'Cash',
+  MOMO: 'MoMo',
+  CARD: 'Bank card',
+  ACCOUNT: 'Prepaid balance',
+  VOUCHER: 'Prepaid voucher',
+  INVOICE: 'On account',
+};
+const PAY_DOT: Record<string, string> = {
+  CASH: 'bg-pay-cash',
+  MOMO: 'bg-pay-momo',
+  CARD: 'bg-pay-card',
+  ACCOUNT: 'bg-pay-account',
+  VOUCHER: 'bg-pay-voucher',
+  INVOICE: 'bg-chart-6',
+};
+const TILL: Record<string, string> = {
+  CASH: 'Yes',
+  MOMO: 'MoMo wallet',
+  CARD: 'Card terminal',
+  ACCOUNT: 'No · paid earlier',
+  VOUCHER: 'No · paid earlier',
+  INVOICE: 'No · invoiced later',
+};
+
+/** The payment table's line under its title: which rows are not cash in the till, and why. */
+export function paymentMeta(rows: Report['paymentBreakdown'], discounts: boolean): string {
+  const prepaid = rows.some((p) => p.prepaid);
+  const onAccount = rows.some((p) => p.onAccount || p.method === 'INVOICE');
+  if (prepaid && onAccount) return 'Balance and voucher payments were paid in advance, and sales on account are invoiced later; none of them is cash in the till';
+  if (onAccount) return 'Sales on account are invoiced to the customer later; they are not cash in the till';
+  if (prepaid || discounts) return 'Balance and voucher payments were paid for in advance; they are not cash in the till';
+  return 'What was recorded against each way of paying';
+}
 
 /**
  * The day by payment (Pencil "Web / Reconciliation · By payment"). Balance and
- * voucher payments were paid for before the sale, so they are marked as not
- * in the till; discounts are shown beside, with how expected revenue allows
- * for them.
+ * voucher payments were paid for before the sale, and sales on account are
+ * invoiced after it, so neither is in the till; discounts are shown beside,
+ * with how expected revenue allows for them.
  */
 export function PaymentTable({ report }: { report: Report }) {
   const total = report.paymentBreakdown.reduce((s, p) => s + p.amount, 0);
   const payments = report.paymentBreakdown.reduce((s, p) => s + p.count, 0);
   const d = report.discounts;
-  const hasNew = report.paymentBreakdown.some((p) => p.prepaid) || (d?.total ?? 0) > 0;
+  const hasNew =
+    report.paymentBreakdown.some((p) => p.prepaid || p.onAccount || p.method === 'INVOICE') || (d?.total ?? 0) > 0;
   const table = (
-    <Panel
-      title="By payment"
-      meta={hasNew ? 'Balance and voucher payments were paid for in advance; they are not cash in the till' : 'What was recorded against each way of paying'}
-      padded={false}
-    >
+    <Panel title="By payment" meta={paymentMeta(report.paymentBreakdown, (d?.total ?? 0) > 0)} padded={false}>
       <div className="overflow-x-auto">
         <table className="w-full min-w-150 border-collapse">
           <thead className="bg-surface-muted">
@@ -387,7 +416,7 @@ export function ShiftPanel({
   error: string | null;
   onRetry: () => void;
 }) {
-  const label = pointLabel(line.pumpNumber, line.productType);
+  const label = pointLabel(line.pumpNumber, line.productType, line);
   const gap = line.volumeDifference;
   const meta =
     line.reviewReason === 'variance' && gap !== null && gap < 0
@@ -492,7 +521,7 @@ export function ResolvePanel({
   canDecide: boolean;
   onDecide: (body: { decision: 'explained' | 'flagged'; note: string; shift_id?: string }) => Promise<void>;
 }) {
-  const label = pointLabel(line.pumpNumber, line.productType);
+  const label = pointLabel(line.pumpNumber, line.productType, line);
   const history = decisions.filter((d) => d.pumpId === line.pumpId);
   // Whose shift to flag: the one with the largest gap, unless someone picks another.
   const flaggable = (shifts?.shifts ?? []).filter((s) => s.shiftId && s.attendant);

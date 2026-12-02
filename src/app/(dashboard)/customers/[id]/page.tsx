@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { BadgePercent, FileText, Pencil, Plus, ReceiptText, Wallet } from 'lucide-react';
+import { BadgePercent, FileText, Pencil, Plus, Receipt, ReceiptText, Wallet } from 'lucide-react';
 import ExportButton from '@/components/ExportButton';
 import { Banner, Button, KpiTile, PageHeader, Panel, TableFooter } from '@/components/ui';
 import { PanelError, PanelSkeleton, num, rwf } from '@/components/overview/panels';
@@ -23,6 +23,9 @@ import {
   useCompanyName,
 } from '@/components/customers/views';
 import { printCard, printStatement } from '@/components/customers/print';
+import { PERIOD, billingOf, termsWords } from '@/components/customers/billing';
+import { AccountBlockedBanner, BillingPanel, EditBillingPanel } from '@/components/customers/billing-panels';
+import { CustomerInvoicesPanel } from '@/components/invoices/views';
 import { useAuthStore } from '@/store/auth-store';
 
 /** Cards and statement entries per page. */
@@ -43,7 +46,10 @@ export default function CustomerPage() {
   );
 }
 
-/** One customer (Pencil "Web / Customer · Kivu Logistics"): balance, cards, statement and terms. */
+/**
+ * One customer (Pencil "Web / Customer · Kivu Logistics"): balance or what they
+ * owe on account, cards, invoices, statement and terms.
+ */
 function CustomerView() {
   const { id } = useParams<{ id: string }>();
   const user = useAuthStore((s) => s.user);
@@ -53,7 +59,7 @@ function CustomerView() {
   const companyName = useCompanyName(user?.companyId);
   const [cardPage, setCardPage] = useState(1);
   const [entryPage, setEntryPage] = useState(1);
-  const [panel, setPanel] = useState<'topup' | 'card' | 'edit' | null>(null);
+  const [panel, setPanel] = useState<'topup' | 'card' | 'edit' | 'billing' | null>(null);
   const [stopping, setStopping] = useState<Card | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -80,6 +86,15 @@ function CustomerView() {
   }
   if (!c) return <PanelSkeleton rows={8} />;
 
+  const invoice = billingOf(c) === 'invoice';
+  const account = c.account ?? null;
+  // An invoice customer's balance shows only while there is some left from when they paid in advance,
+  // and the statement only then or when it has entries.
+  const showBalance = !invoice || c.balance > 0;
+  const showStatement = showBalance || Boolean(statement.data?.entries.length);
+  const termsText =
+    c.payment_terms_days == null ? '' : c.payment_terms_days === 0 ? ', due when issued' : `, ${termsWords(c.payment_terms_days)} to pay`;
+  const billedWords = invoice ? `invoiced ${c.billing_period ? PERIOD[c.billing_period].label.toLowerCase() : 'on account'}${termsText}` : 'prepaid';
   const alert = c.low_balance_alert;
   const low = alert != null && c.balance < alert;
   const since = fullDate(new Date(c.created_at)).replace(/^\w+ /, '');
@@ -92,7 +107,7 @@ function CustomerView() {
   const entriesShown = entries.slice((Math.min(entryPage, entryPages) - 1) * PAGE, Math.min(entryPage, entryPages) * PAGE);
   const detailOf = (e: Statement['entries'][number]) =>
     e.sale
-      ? `${e.sale.station ?? 'Station'}${e.sale.pump_number ? ` · Pump ${e.sale.pump_number}` : ''}`
+      ? `${e.sale.station ?? 'Station'}${e.sale.pump_label ? ` · ${e.sale.pump_label}` : e.sale.pump_number ? ` · Pump ${e.sale.pump_number}` : ''}`
       : `${{ topup: 'Top-up', refund: 'Refund of an undone sale', adjustment: 'Adjustment', sale: 'Sale' }[e.kind]}${e.method ? ` · ${{ bank: 'bank transfer', momo: 'MoMo', cash: 'cash' }[e.method]}` : ''}`;
   const downloadStatement = () => {
     const st = statement.data;
@@ -123,10 +138,10 @@ function CustomerView() {
     <>
       <PageHeader
         title={c.name}
-        description={`${c.kind === 'person' ? 'Person' : 'Company'} · customer since ${since} · ${c.cards.length} ${c.cards.length === 1 ? 'card' : 'cards'} · ${discountPhrase(c.discounts, productName)}`}
+        description={`${c.kind === 'person' ? 'Person' : 'Company'} · customer since ${since} · ${c.cards.length} ${c.cards.length === 1 ? 'card' : 'cards'} · ${billedWords} · ${discountPhrase(c.discounts, productName)}`}
         actions={
           <>
-            {statement.data ? (
+            {statement.data && showStatement ? (
               <ExportButton
                 label="Statement"
                 icon={FileText}
@@ -155,9 +170,11 @@ function CustomerView() {
                 <Button icon={Pencil} onClick={() => setPanel('edit')}>
                   Edit
                 </Button>
-                <Button kind="primary" icon={Plus} onClick={() => setPanel('topup')}>
-                  Record top-up
-                </Button>
+                {invoice ? null : (
+                  <Button kind="primary" icon={Plus} onClick={() => setPanel('topup')}>
+                    Record top-up
+                  </Button>
+                )}
               </>
             ) : null}
           </>
@@ -171,18 +188,39 @@ function CustomerView() {
           Their cards are refused at the pump. The balance is kept until the account is reactivated.
         </Banner>
       ) : null}
+      {invoice && c.status !== 'suspended' ? <AccountBlockedBanner customer={c} /> : null}
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <KpiTile
-              label="Balance"
-              icon={Wallet}
-              prefix="RWF"
-              value={num(c.balance)}
-              valueTone={c.balance === 0 ? 'danger' : undefined}
-              delta={{ text: alert != null ? `${low ? 'Below' : 'Alert below'} ${rwf(alert)}` : 'No alert set', direction: 'flat', good: !low }}
-            />
+            {invoice ? (
+              <KpiTile
+                label="Owed"
+                icon={Receipt}
+                prefix="RWF"
+                value={account ? num(account.owed) : '…'}
+                valueTone={account && account.overdue > 0 ? 'danger' : undefined}
+                delta={{
+                  text: !account
+                    ? 'On account'
+                    : account.overdue > 0
+                      ? `${rwf(account.overdue)} overdue`
+                      : account.credit_left !== null
+                        ? `${rwf(Math.max(0, account.credit_left))} of credit left`
+                        : 'Nothing overdue · no credit limit',
+                  direction: 'flat',
+                }}
+              />
+            ) : (
+              <KpiTile
+                label="Balance"
+                icon={Wallet}
+                prefix="RWF"
+                value={num(c.balance)}
+                valueTone={c.balance === 0 ? 'danger' : undefined}
+                delta={{ text: alert != null ? `${low ? 'Below' : 'Alert below'} ${rwf(alert)}` : 'No alert set', direction: 'flat', good: !low }}
+              />
+            )}
             <KpiTile
               label={`Spent · ${month}`}
               icon={ReceiptText}
@@ -201,7 +239,7 @@ function CustomerView() {
 
           <Panel
             title="Cards"
-            meta={`${c.cards.length} ${c.cards.length === 1 ? 'card shares' : 'cards share'} the balance · each has its own limit`}
+            meta={`${c.cards.length} ${c.cards.length === 1 ? 'card shares' : 'cards share'} the ${invoice ? 'account' : 'balance'} · each has its own limit`}
             extra={canManage ? <PanelLink label="Add card" onClick={() => setPanel('card')} /> : undefined}
             padded={false}
           >
@@ -222,39 +260,44 @@ function CustomerView() {
             ) : null}
           </Panel>
 
-          <Panel
-            title={`Statement · ${statement.data ? periodOf(statement.data).split(' ')[0] : 'this month'}`}
-            meta={statement.data ? `Opened at ${rwf(statement.data.opening_balance)} on ${dayOf(statement.data.from)}` : undefined}
-            extra={statement.data ? <PanelLink label="Download PDF" onClick={downloadStatement} /> : undefined}
-            padded={false}
-          >
-            {statement.error && !statement.data ? (
-              <div className="p-5">
-                <PanelError message="The statement could not be loaded." onRetry={statement.reload} />
-              </div>
-            ) : !statement.data ? (
-              <div className="p-5">
-                <PanelSkeleton rows={5} />
-              </div>
-            ) : (
-              <>
-                <StatementTable statement={{ ...statement.data, entries: [...entriesShown].reverse() }} now={now} />
-                {entries.length ? (
-                  <TableFooter
-                    count={entriesShown.length}
-                    total={entries.length}
-                    noun={['entry', 'entries']}
-                    page={Math.min(entryPage, entryPages)}
-                    pageSize={PAGE}
-                    onPage={setEntryPage}
-                  />
-                ) : null}
-              </>
-            )}
-          </Panel>
+          <CustomerInvoicesPanel customer={c} canManage={canManage} onChanged={customer.reload} />
+
+          {showStatement ? (
+            <Panel
+              title={`Statement · ${statement.data ? periodOf(statement.data).split(' ')[0] : 'this month'}`}
+              meta={statement.data ? `Opened at ${rwf(statement.data.opening_balance)} on ${dayOf(statement.data.from)}` : undefined}
+              extra={statement.data ? <PanelLink label="Download PDF" onClick={downloadStatement} /> : undefined}
+              padded={false}
+            >
+              {statement.error && !statement.data ? (
+                <div className="p-5">
+                  <PanelError message="The statement could not be loaded." onRetry={statement.reload} />
+                </div>
+              ) : !statement.data ? (
+                <div className="p-5">
+                  <PanelSkeleton rows={5} />
+                </div>
+              ) : (
+                <>
+                  <StatementTable statement={{ ...statement.data, entries: [...entriesShown].reverse() }} now={now} />
+                  {entries.length ? (
+                    <TableFooter
+                      count={entriesShown.length}
+                      total={entries.length}
+                      noun={['entry', 'entries']}
+                      page={Math.min(entryPage, entryPages)}
+                      pageSize={PAGE}
+                      onPage={setEntryPage}
+                    />
+                  ) : null}
+                </>
+              )}
+            </Panel>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-4">
+          <BillingPanel customer={c} canManage={canManage} onEdit={() => setPanel('billing')} />
           <Panel title="Discount" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
             <dl className="m-0 flex flex-col px-5 py-1.5">
               {discountProducts(c.discounts).map((p, i) => {
@@ -270,22 +313,24 @@ function CustomerView() {
               })}
             </dl>
           </Panel>
-          <Panel title="Balance alerts" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
-            <dl className="m-0 flex flex-col px-5 py-1.5">
-              <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-14 text-text-secondary">Alert managers below</dt>
-                <dd className={`m-0 text-right font-medium ${alert != null ? 'font-mono text-13 text-text' : 'text-14 text-text-muted'}`}>
-                  {alert != null ? rwf(alert) : 'Not set'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3 border-t border-border py-2.5">
-                <dt className="text-14 text-text-secondary">Stop card sales at</dt>
-                <dd className="m-0 text-right font-mono text-13 font-medium text-text" title="Cards are refused once the balance reaches RWF 0">
-                  {rwf(0)}
-                </dd>
-              </div>
-            </dl>
-          </Panel>
+          {showBalance ? (
+            <Panel title="Balance alerts" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
+              <dl className="m-0 flex flex-col px-5 py-1.5">
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-14 text-text-secondary">Alert managers below</dt>
+                  <dd className={`m-0 text-right font-medium ${alert != null ? 'font-mono text-13 text-text' : 'text-14 text-text-muted'}`}>
+                    {alert != null ? rwf(alert) : 'Not set'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-border py-2.5">
+                  <dt className="text-14 text-text-secondary">Stop card sales at</dt>
+                  <dd className="m-0 text-right font-mono text-13 font-medium text-text" title="Cards are refused once the balance reaches RWF 0">
+                    {rwf(0)}
+                  </dd>
+                </div>
+              </dl>
+            </Panel>
+          ) : null}
           <Panel title="Details" extra={canManage ? <PanelLink label="Edit" onClick={() => setPanel('edit')} /> : undefined} padded={false}>
             <dl className="m-0 flex flex-col px-5 py-1.5">
               {[
@@ -326,6 +371,16 @@ function CustomerView() {
               changed(`Card ${card.label} is ready, code ${card.code}. Print it from the card’s menu.`);
             }}
           />
+          {panel === 'billing' ? (
+            <EditBillingPanel
+              customer={c}
+              onClose={() => setPanel(null)}
+              onDone={(saved) => {
+                setPanel(null);
+                changed(billingOf(saved) === 'invoice' ? 'Billing saved. Sales on account are invoiced from now on.' : 'Billing saved. Sales are paid from the prepaid balance from now on.');
+              }}
+            />
+          ) : null}
           {panel === 'edit' ? (
             <EditCustomerDrawer
               customer={c}

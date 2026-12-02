@@ -38,6 +38,9 @@ export interface ReconciliationSummary {
   items: Array<{
     pumpId: string;
     pumpNumber: number;
+    /** A connector of an OCPP charger: its charger and connector number. */
+    chargerName?: string | null;
+    connectorId?: number | null;
     productType: string;
     /** What the pump sells; absent on reports from before dual pumps. */
     productTypes?: string[];
@@ -66,6 +69,9 @@ export interface Dashboard {
 export interface LivePump {
   id: string;
   pump_number: number;
+  /** A connector of an OCPP charger: its charger's name and connector number. */
+  charger_name?: string | null;
+  ocpp_connector_id?: number | null;
   product_type: string;
   /** ["GASOLINE", "DIESEL"] for a dual pump; absent on older responses. */
   product_types?: string[];
@@ -83,23 +89,24 @@ export interface RecentSale {
   unit: string;
   product_type: string;
   total_amount: number;
-  /** CASH, MOMO or CARD, or ACCOUNT (a prepaid balance) and VOUCHER, with the rest in other_method. */
+  /** CASH, MOMO or CARD; ACCOUNT (a prepaid balance) and VOUCHER, with the rest in other_method; or INVOICE (on account, billed later). */
   payment_method: string;
   other_amount?: number | null;
   other_method?: string | null;
   sale_status: 'pending' | 'locked' | 'voided';
   users?: { name?: string | null } | null;
-  pumps?: { pump_number?: number; product_type?: string } | null;
+  pumps?: { pump_number?: number; product_type?: string; charger_name?: string | null; ocpp_connector_id?: number | null } | null;
 }
 
 export type Loaded<T> = { data: T | null; error: string | null; loading: boolean; updatedAt: number | null; reload: () => void };
 
 /**
  * Fetches on mount and when the key changes, then every `everyMs` while the
- * tab is visible. A failed refresh keeps the last good data and reports the
- * error alongside it, so a blip does not blank the screen.
+ * tab is visible (null: once, for something that no longer changes). A failed
+ * refresh keeps the last good data and reports the error alongside it, so a
+ * blip does not blank the screen.
  */
-export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs: number): Loaded<T> {
+export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs: number | null): Loaded<T> {
   const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean; updatedAt: number | null }>({
     data: null,
     error: null,
@@ -125,7 +132,7 @@ export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs
         .catch((err: Error) => live && setState((s) => ({ ...s, error: err.message || 'Could not load', loading: false })));
     };
     run();
-    const timer = window.setInterval(run, everyMs);
+    const timer = everyMs === null ? undefined : window.setInterval(run, everyMs);
     return () => {
       live = false;
       window.clearInterval(timer);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PUMP_PRODUCT_SETS,
   SELLABLE_PRODUCT_TYPES,
+  pointLabel,
   productChoices,
   productCode,
   productList,
@@ -75,5 +76,20 @@ describe('what can be set up now', () => {
 
   it('tags products with the design codes, the ultra charger spelled out', () => {
     expect(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA'].map(productCode)).toEqual(['GAS', 'DSL', 'EV DC', 'EV ULTRA']);
+  });
+});
+
+describe('naming a pump or charger', () => {
+  it('names a pump, and a charger read by hand, by the station number', () => {
+    expect(pointLabel(2, 'DIESEL')).toBe('Pump 2');
+    expect(pointLabel(4, 'EV_DC_FAST')).toBe('Charger 4');
+    expect(pointLabel(4, 'EV_DC_FAST', { charger_name: null, ocpp_connector_id: null })).toBe('Charger 4');
+  });
+
+  it("names a connector of an OCPP charger by its charger, from a pump row or a report line", () => {
+    expect(pointLabel(9, 'EV_DC_FAST', { charger_name: 'Charger 8', ocpp_connector_id: 2 })).toBe('Charger 8 · connector 2');
+    expect(pointLabel(9, 'EV_DC_FAST', { chargerName: 'Charger 8', connectorId: 2 })).toBe('Charger 8 · connector 2');
+    // Without the connector number it cannot say which one: keep the number.
+    expect(pointLabel(9, 'EV_DC_FAST', { charger_name: 'Charger 8' })).toBe('Charger 9');
   });
 });

@@ -3,9 +3,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Drawer, Input } from 'antd';
-import { Check, Flag, FlagOff, Undo2 } from 'lucide-react';
+import { Check, Flag, FlagOff, Undo2, Zap } from 'lucide-react';
 import api from '@/lib/api';
-import { Banner, Button, StatusChip, type StatusTone } from '@/components/ui';
+import { Banner, Button, StatusChip, focusRing, type StatusTone } from '@/components/ui';
 import { rwf } from '@/components/overview/panels';
 import { cx } from '@/lib/cx';
 import { rwfExact, saleTax, taxLabel } from '@/lib/tax';
@@ -32,7 +32,8 @@ export interface Sale {
   voided_at: string | null;
   void_reason: string | null;
   users?: { id: string; name: string | null } | null;
-  pumps?: { pump_number: number; product_type?: string } | null;
+  /** A connector of an OCPP charger also carries its charger, to read "Charger 8 · connector 2". */
+  pumps?: { pump_number: number; product_type?: string; charger_name?: string | null; ocpp_connector_id?: number | null } | null;
   /** Set on sales with a membership card or a voucher. */
   list_unit_price?: number | null;
   discount_amount?: number | null;
@@ -46,6 +47,30 @@ export interface Sale {
   tax_type?: string | null;
   tax_rate?: number | string | null;
   vat_amount?: number | string | null;
+  /** A sale on account (INVOICE): the invoice it is on, or null until it is invoiced. */
+  invoice_id?: string | null;
+  /** A charger sale: the charge it paid for, with kWh and amount from the charger's meter. Null for a pump sale. */
+  charging_session_id?: string | null;
+}
+
+/**
+ * One sale by its id, looked up among the station's sales made within a
+ * minute of `at`, as the API lists sales but does not read one by id. Null
+ * when it is not there.
+ */
+export async function findSale(stationId: string, id: string, at: string): Promise<Sale | null> {
+  const t = Date.parse(at);
+  const r = await api.get('/transactions', {
+    params: {
+      station_id: stationId,
+      from: new Date(t - 60_000).toISOString(),
+      to: new Date(t + 60_000).toISOString(),
+      include_voided: true,
+      page: 1,
+      limit: 100,
+    },
+  });
+  return ((r.data as { data?: Sale[] }).data ?? []).find((s) => s.id === id) ?? null;
 }
 
 /** The table's status words. */
@@ -96,6 +121,7 @@ export function SaleDrawer({
   focusFlag = false,
   onClose,
   onChanged,
+  onOpenCharge,
 }: {
   sale: Sale | null;
   /** The station the list is for, for the subtitle. */
@@ -106,6 +132,8 @@ export function SaleDrawer({
   focusFlag?: boolean;
   onClose: () => void;
   onChanged: (s: Sale) => void;
+  /** A charger sale: opens the charge it paid for. */
+  onOpenCharge?: () => void;
 }) {
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState('');
@@ -176,8 +204,31 @@ export function SaleDrawer({
   const rows: Array<[string, ReactNode]> = [
     [
       'Pump',
-      sale.pumps ? `${pointLabel(sale.pumps.pump_number, sale.product_type)} · ${productName(sale.product_type)}` : productName(sale.product_type),
+      sale.pumps ? `${pointLabel(sale.pumps.pump_number, sale.product_type, sale.pumps)} · ${productName(sale.product_type)}` : productName(sale.product_type),
     ],
+    ...(sale.charging_session_id
+      ? ([
+          [
+            'From a charge',
+            onOpenCharge ? (
+              <button
+                key="charge"
+                type="button"
+                onClick={onOpenCharge}
+                className={cx(
+                  'inline-flex cursor-pointer items-center gap-1 rounded-badge border-0 bg-transparent p-0 text-14 font-medium text-link hover:underline',
+                  focusRing,
+                )}
+              >
+                <Zap size={14} aria-hidden />
+                Open the session
+              </button>
+            ) : (
+              'kWh and amount from the charger'
+            ),
+          ],
+        ] as Array<[string, ReactNode]>)
+      : []),
     ['Quantity', mono('q', formatMeter(sale.quantity, sale.unit))],
     discount > 0
       ? ['List price', mono('lp', `${rwf(Number(sale.list_unit_price ?? sale.unit_price))} per ${per}`)]
@@ -216,6 +267,20 @@ export function SaleDrawer({
       : ([
           ['Payment', `${PAY[sale.payment_method] ?? sale.payment_method}${sale.payment_method === 'MOMO' && phone ? ` · ${phone}` : ''}`],
         ] as Array<[string, ReactNode]>)),
+    ...(sale.payment_method === 'INVOICE'
+      ? ([
+          [
+            'Invoice',
+            sale.invoice_id ? (
+              <Link key="inv" href={`/invoices?invoice=${encodeURIComponent(sale.invoice_id)}`} className="text-link no-underline hover:underline">
+                Open the invoice
+              </Link>
+            ) : (
+              'Not invoiced yet'
+            ),
+          ],
+        ] as Array<[string, ReactNode]>)
+      : []),
     ['Attendant', sale.users?.name ?? '—'],
     ...(sale.vehicle_plate && sale.vehicle_plate !== cardPlate
       ? ([['Plate', mono('pl', sale.vehicle_plate)]] as Array<[string, ReactNode]>)

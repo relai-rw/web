@@ -26,7 +26,7 @@ export function useShellCrumb(label: string | null | undefined) {
 }
 
 /** Company pages that no station's breadcrumb belongs in. */
-const COMPANY_WIDE = ['/customers', '/vouchers'];
+const COMPANY_WIDE = ['/customers', '/vouchers', '/invoices'];
 
 const SEARCH_PLACEHOLDER: Record<ShellArea, string> = {
   company: 'Search plates, phones, attendants',
@@ -61,6 +61,7 @@ export function AppShell({
   const [detail, setDetail] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
   const [toReview, setToReview] = useState<number | undefined>(undefined);
+  const [openIssues, setOpenIssues] = useState<number | undefined>(undefined);
   const [openNotification, setOpenNotification] = useState<Notification | null>(null);
 
   useEffect(() => {
@@ -107,6 +108,24 @@ export function AppShell({
     };
   }, [reviews, stationId, pathname]);
 
+  // Reports from attendants nobody has picked up yet. Read again on every page
+  // change and every minute, so a report from the pump shows without a reload.
+  useEffect(() => {
+    if (!reviews || !stationId) return;
+    let live = true;
+    const load = () =>
+      api
+        .get('/issues', { params: { stationId, status: 'open', limit: 1 } })
+        .then((res) => live && setOpenIssues((res.data as { counts?: { open?: number } })?.counts?.open ?? undefined))
+        .catch(() => live && setOpenIssues(undefined));
+    void load();
+    const t = window.setInterval(load, 60_000);
+    return () => {
+      live = false;
+      window.clearInterval(t);
+    };
+  }, [reviews, stationId, pathname]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -131,7 +150,7 @@ export function AppShell({
             label: user.role === 'SUPERADMIN' ? 'Relai platform' : (companyName ?? 'Company'),
             href: user.role === 'SUPERADMIN' ? '/admin' : undefined,
           },
-          // Customers and vouchers are the company's, not a station's.
+          // Customers, vouchers and invoices are the company's, not a station's.
           ...(currentStation && !COMPANY_WIDE.some((p) => pathname === p || pathname.startsWith(`${p}/`))
             ? [{ label: currentStation.name, href: '/dashboard' }]
             : []),
@@ -157,6 +176,7 @@ export function AppShell({
       onStationChange={setCurrentStationById}
       counts={{
         review: toReview || undefined,
+        issues: openIssues || undefined,
         unread: unreadCount(notifications) || undefined,
       }}
       onSignOut={onSignOut}

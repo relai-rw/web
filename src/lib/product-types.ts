@@ -279,11 +279,33 @@ export function pumpProductSetChoices(current?: readonly string[] | null): Array
   return sets.some((s) => productSetKey(s.types) === key) ? sets : [...sets, { types: sortProducts(current), sellable: false }];
 }
 
+/** "Charger 8 · connector 2": a connector of an OCPP charger, as the charge screens name it. */
+export function connectorName(chargerName: string | null | undefined, connectorId: number | string): string {
+  return `${chargerName?.trim() || 'Charger'} · connector ${connectorId}`;
+}
+
+/**
+ * The charger a connector pump belongs to, as the API sends it: snake_case on
+ * pump rows, camelCase on report lines. Absent on fuel pumps, chargers read by
+ * hand, and responses from before connectors were named.
+ */
+export type ConnectorOfPump = {
+  charger_name?: string | null;
+  ocpp_connector_id?: number | null;
+  chargerName?: string | null;
+  connectorId?: number | null;
+};
+
 /**
  * "Pump 2" or "Charger 4". The number is the station's own: pumps and chargers
- * share one numbering, so a charger keeps the number attendants pick it by.
+ * share one numbering, so a charger read by hand keeps the number attendants
+ * pick it by. A connector of an OCPP charger is named by its charger instead,
+ * "Charger 8 · connector 2", as the charge screens and the app name it.
  */
-export function pointLabel(number: number | string, type: string | undefined | null): string {
+export function pointLabel(number: number | string, type: string | undefined | null, connector?: ConnectorOfPump | null): string {
+  const charger = (connector?.charger_name ?? connector?.chargerName)?.trim();
+  const id = connector?.ocpp_connector_id ?? connector?.connectorId;
+  if (charger && id) return connectorName(charger, id);
   return `${isEvProductType(type) ? 'Charger' : 'Pump'} ${number}`;
 }
 
