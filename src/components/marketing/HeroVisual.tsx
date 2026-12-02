@@ -131,7 +131,7 @@ const SALES = [
   { badge: 'GAS', color: 'var(--product-gasoline)', quantity: '20.0 L', amount: 'RWF 58,760', time: '09:24', payment: 'MoMo', undo: '1:42' },
   { badge: 'DSL', color: 'var(--product-diesel)', quantity: '40.0 L', amount: 'RWF 117,080', time: '09:18', payment: 'Balance', undo: null },
   { badge: 'GAS', color: 'var(--product-gasoline)', quantity: '3.4 L', amount: 'RWF 10,000', time: '09:11', payment: 'Cash', undo: null },
-  { badge: 'DC', color: 'var(--product-ev-dc)', quantity: '32.0 kWh', amount: 'RWF 12,160', time: '09:02', payment: 'Voucher', undo: null },
+  { badge: 'EV', color: 'var(--product-ev-dc)', quantity: '32.0 kWh', amount: 'RWF 12,160', time: '09:02', payment: 'Voucher', undo: null },
 ];
 
 /**

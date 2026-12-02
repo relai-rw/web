@@ -140,8 +140,8 @@ describe('status words', () => {
     expect(connectorLook(c, true, true).label).toBe('Out of service');
   });
 
-  it('describes a connector by number, product and power', () => {
-    expect(connectorLine(charger().connectors[1])).toBe('Connector 1 · DC fast · 120 kW');
+  it('describes a connector by number and power, naming the product only when it is retired', () => {
+    expect(connectorLine(charger().connectors[1])).toBe('Connector 1 · 120 kW');
     expect(connectorLine({ connector_id: 2, product_type: 'EV_DC_ULTRA', power_kw: null })).toBe('Connector 2 · DC ultra');
   });
 });
@@ -226,103 +226,132 @@ describe('charger data', () => {
 
 describe('the add charger form', () => {
   const station = [point(), point({ id: 'p2', pump_number: 2 }), evPoint({ id: 'p3', pump_number: 3 }), evPoint({ id: 'p4', pump_number: 4, charge_point_id: 'cp9' })];
-
-  it('starts with two connectors: a charger set up by hand while there is one, then a new one with the next number', () => {
-    const rows = firstConnectors(station);
-    expect(rows.map((r) => [r.mode, r.number])).toEqual([
-      ['existing', null],
-      ['new', 5],
-    ]);
-    expect(rows[1]).toMatchObject({ product: 'EV_DC_FAST', connector: 'CCS', power: null });
-    expect(firstConnectors([point()]).map((r) => r.number)).toEqual([2, 3]);
-  });
-
-  it('builds the body, connector 1 first, and asks for what is missing', () => {
-    const draft: ChargerDraft = {
-      name: ' Charger 1 ',
-      identity: 'KGL-01',
-      connectors: [
-        { key: 0, mode: 'existing', pumpId: 'p3', number: null, product: 'EV_DC_FAST', connector: 'CCS', power: null },
-        { key: 1, mode: 'new', pumpId: null, number: 5, product: 'EV_DC_ULTRA', connector: 'CCS', power: 120 },
-      ],
-    };
-    expect(checkCharger('s1', draft, [1, 2, 3, 4]).body).toEqual({
-      station_id: 's1',
-      name: 'Charger 1',
-      ocpp_identity: 'KGL-01',
-      connectors: [{ pump_id: 'p3' }, { pump_number: 5, product_type: 'EV_DC_ULTRA', connector_type: 'CCS', power_kw: 120 }],
-    });
-    const bad = checkCharger(
-      's1',
-      {
-        name: '',
-        identity: 'KGL 01',
-        connectors: [
-          { ...draft.connectors[0], pumpId: null },
-          { ...draft.connectors[1], number: 2, power: null },
-        ],
-      },
-      [1, 2, 3, 4],
-    );
-    expect(bad.body).toBeNull();
-    expect(bad.problems).toMatchObject({
-      name: 'Give the charger a name, such as Charger 1.',
-      identity: 'Use 3 to 48 letters, numbers, dots, dashes or underscores, with no spaces.',
-      connectors: [
-        { pump: 'Choose which charger this connector is.' },
-        { number: 'Number 2 is already used at this station.', power: 'Give the connector’s rated power in kW.' },
-      ],
-    });
-  });
-
-  it('sends the charger and then shows its connection settings', async () => {
+  const created = () =>
     post.mockResolvedValue({
       data: {
         charge_point: charger({ connected: false }),
         connection: { url: 'wss://api.relai.rw/ocpp', charge_point_id: 'KGL-01', password: 'pX7-91kq-Lm2' },
       },
     });
+
+  it('starts with two new connectors, CCS2 at 120 kW, as the Winline 240 kW has', () => {
+    expect(firstConnectors()).toEqual([
+      { key: 0, mode: 'new', pumpId: null, connector: 'CCS', power: 120 },
+      { key: 1, mode: 'new', pumpId: null, connector: 'CCS', power: 120 },
+    ]);
+  });
+
+  it('builds the body, connector 1 first, with no number or product for a new connector, and asks for what is missing', () => {
+    const draft: ChargerDraft = {
+      name: ' Charger 1 ',
+      identity: 'KGL-01',
+      connectors: [
+        { key: 0, mode: 'existing', pumpId: 'p3', connector: 'CCS', power: 120 },
+        { key: 1, mode: 'new', pumpId: null, connector: 'CHADEMO', power: 60 },
+      ],
+    };
+    expect(checkCharger('s1', draft).body).toEqual({
+      station_id: 's1',
+      name: 'Charger 1',
+      ocpp_identity: 'KGL-01',
+      connectors: [{ pump_id: 'p3' }, { connector_type: 'CHADEMO', power_kw: 60 }],
+    });
+    const bad = checkCharger('s1', {
+      name: '',
+      identity: 'KGL 01',
+      connectors: [
+        { ...draft.connectors[0], pumpId: null },
+        { ...draft.connectors[1], power: null },
+      ],
+    });
+    expect(bad.body).toBeNull();
+    expect(bad.problems).toMatchObject({
+      name: 'Give the charger a name, such as Charger 1.',
+      identity: 'Use 3 to 48 letters, numbers, dots, dashes or underscores, with no spaces.',
+      connectors: [{ pump: 'Choose which charger this connector is.' }, { power: 'Give the connector’s rated power in kW.' }],
+    });
+  });
+
+  it('asks only the name and charge point ID for a Winline, and sends two new CCS2 connectors at 120 kW', async () => {
+    created();
     const onCreated = vi.fn();
-    render(<AddChargerPanel stationId="s1" points={station} defaultName="Charger 1" onClose={vi.fn()} onCreated={onCreated} />);
+    render(<AddChargerPanel stationId="s1" points={[point()]} defaultName="Charger 1" onClose={vi.fn()} onCreated={onCreated} />);
 
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'Charger 1');
+    expect(screen.getByText(/A Winline 240 kW has 2 CCS2 connectors at 120 kW each/)).toBeTruthy();
+    const groups = screen.getAllByRole('group', { name: /^Connector \d$/ });
+    expect(groups).toHaveLength(2);
+    for (const g of groups) {
+      expect(within(g).getByTitle('CCS2')).toBeTruthy();
+      expect(within(g).getByRole('spinbutton', { name: 'Power (kW)' })).toHaveProperty('value', '120');
+      expect(within(g).queryByRole('spinbutton', { name: 'Number' })).toBeNull();
+    }
+    // No product to choose, and no charger set up by hand to link.
+    expect(screen.queryByText('Sells')).toBeNull();
+    expect(screen.queryByText(/DC fast|DC ultra/)).toBeNull();
+    expect(screen.queryByText('What it is')).toBeNull();
+    expect(screen.queryByText('Existing charger')).toBeNull();
+
     await userEvent.type(screen.getByRole('textbox', { name: 'Charge point ID' }), 'KGL 01');
     await userEvent.click(screen.getByRole('button', { name: 'Add charger' }));
     expect(screen.getByText('Use 3 to 48 letters, numbers, dots, dashes or underscores, with no spaces.')).toBeTruthy();
-    expect(screen.getByText('Choose which charger this connector is.')).toBeTruthy();
-    expect(screen.getByText('Give the connector’s rated power in kW.')).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
 
     await userEvent.clear(screen.getByRole('textbox', { name: 'Charge point ID' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Charge point ID' }), 'KGL-01');
-    const first = screen.getByRole('group', { name: 'Connector 1' });
-    await userEvent.click(within(first).getByRole('combobox', { name: 'Charger at this station' }));
-    await userEvent.click(await screen.findByTitle('Charger 3 · DC fast · CCS2 · 60 kW'));
-    const second = screen.getByRole('group', { name: 'Connector 2' });
-    expect(within(second).getByRole('spinbutton', { name: 'Number' })).toHaveProperty('value', '5');
-    expect(within(second).getByTitle('CCS2')).toBeTruthy();
-    await userEvent.type(within(second).getByRole('spinbutton', { name: 'Power (kW)' }), '120');
     await userEvent.click(screen.getByRole('button', { name: 'Add charger' }));
-
     expect(post).toHaveBeenCalledWith('/charge-points', {
       station_id: 's1',
       name: 'Charger 1',
       ocpp_identity: 'KGL-01',
-      connectors: [{ pump_id: 'p3' }, { pump_number: 5, product_type: 'EV_DC_FAST', connector_type: 'CCS', power_kw: 120 }],
+      connectors: [
+        { connector_type: 'CCS', power_kw: 120 },
+        { connector_type: 'CCS', power_kw: 120 },
+      ],
     });
     expect(await screen.findByText('Charger 1 added')).toBeTruthy();
     expect(screen.getByText('pX7-91kq-Lm2')).toBeTruthy();
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'cp1' }));
   });
 
-  it('adds and removes connectors, from 1 to 8', async () => {
+  it('offers a charger set up by hand only when the station has one not on a charger yet', async () => {
+    created();
+    render(<AddChargerPanel stationId="s1" points={station} defaultName="Charger 1" onClose={vi.fn()} onCreated={vi.fn()} />);
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Charge point ID' }), 'KGL-01');
+    const first = screen.getByRole('group', { name: 'Connector 1' });
+    const second = screen.getByRole('group', { name: 'Connector 2' });
+    expect(within(first).getByText('New connector')).toBeTruthy();
+    await userEvent.click(within(first).getByText('Existing charger'));
+    await userEvent.clear(within(second).getByRole('spinbutton', { name: 'Power (kW)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add charger' }));
+    expect(screen.getByText('Choose which charger this connector is.')).toBeTruthy();
+    expect(screen.getByText('Give the connector’s rated power in kW.')).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+
+    await userEvent.click(within(first).getByRole('combobox', { name: 'Charger at this station' }));
+    // Charger 4 is on a charger already, so only Charger 3 is offered.
+    expect([...document.querySelectorAll('.ant-select-item-option')].map((o) => o.textContent)).toEqual(['Charger 3 · CCS2 · 60 kW']);
+    await userEvent.click(await screen.findByTitle('Charger 3 · CCS2 · 60 kW'));
+    await userEvent.type(within(second).getByRole('spinbutton', { name: 'Power (kW)' }), '150');
+    await userEvent.click(screen.getByRole('button', { name: 'Add charger' }));
+
+    expect(post).toHaveBeenCalledWith('/charge-points', {
+      station_id: 's1',
+      name: 'Charger 1',
+      ocpp_identity: 'KGL-01',
+      connectors: [{ pump_id: 'p3' }, { connector_type: 'CCS', power_kw: 150 }],
+    });
+  });
+
+  it('adds and removes connectors, from 1 to 8, each new one CCS2 at 120 kW', async () => {
     render(<AddChargerPanel stationId="s1" points={[point()]} defaultName="Charger 1" onClose={vi.fn()} onCreated={vi.fn()} />);
     const add = screen.getByRole('button', { name: 'Add another connector' });
     for (let i = 0; i < 6; i += 1) await userEvent.click(add);
     expect(screen.getAllByRole('group', { name: /^Connector \d$/ })).toHaveLength(8);
     expect(screen.getByText('8 of 8')).toBeTruthy();
     expect(add).toHaveProperty('disabled', true);
-    expect(within(screen.getByRole('group', { name: 'Connector 8' })).getByRole('spinbutton', { name: 'Number' })).toHaveProperty('value', '9');
+    expect(within(screen.getByRole('group', { name: 'Connector 8' })).getByRole('spinbutton', { name: 'Power (kW)' })).toHaveProperty('value', '120');
 
     for (let i = 8; i > 1; i -= 1) await userEvent.click(screen.getByRole('button', { name: `Remove connector ${i}` }));
     expect(screen.getAllByRole('group', { name: /^Connector \d$/ })).toHaveLength(1);
@@ -333,9 +362,6 @@ describe('the add charger form', () => {
     post.mockRejectedValue(new Error('A charger with that charge point ID already exists'));
     render(<AddChargerPanel stationId="s1" points={[point()]} defaultName="Charger 1" onClose={vi.fn()} onCreated={vi.fn()} />);
     await userEvent.type(screen.getByRole('textbox', { name: 'Charge point ID' }), 'KGL-01');
-    for (const g of screen.getAllByRole('group', { name: /^Connector \d$/ })) {
-      await userEvent.type(within(g).getByRole('spinbutton', { name: 'Power (kW)' }), '120');
-    }
     await userEvent.click(screen.getByRole('button', { name: 'Add charger' }));
     expect((await screen.findByRole('alert')).textContent).toContain('A charger with that charge point ID already exists');
   });
@@ -386,7 +412,7 @@ describe('the charger card', () => {
     expect(within(el).getByText('2 min ago').getAttribute('title')).toBe('30 Nov 2026, 10:40:00, Kigali time');
     expect(within(el).getByText('2.1.4')).toBeTruthy();
     const items = within(within(el).getByRole('list', { name: 'Connectors of Charger 1' })).getAllByRole('listitem');
-    expect(items[0].textContent).toContain('Connector 1 · DC fast · 120 kW');
+    expect(items[0].textContent).toContain('Connector 1 · 120 kW');
     expect(items[0].textContent).toContain('Charging');
     expect(items[0].textContent).toContain('Number 5 · 34.3 kWh today');
     expect(items[1].textContent).toContain('Fault · GroundFailure');
