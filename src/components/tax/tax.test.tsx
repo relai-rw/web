@@ -141,6 +141,7 @@ describe('receipt states', () => {
     expect(data.customerText(receipt({ customer_name: 'Kivu Logistics', card_number: 3 }))).toBe('Kivu Logistics · card');
     expect(data.customerText(receipt({ rcpt_ty_cd: 'R', refunds_rcpt_no: 1395 }))).toBe('Refund of 1395 · undone');
     expect(data.pointName(receipt({ product_type: 'EV_DC_FAST', pump_number: 1 }))).toBe('Charger 1');
+    expect(data.pointName(receipt({ product_type: 'EV_DC_FAST', pump_number: 9, charger_name: 'Charger 8', connector_id: 2 }))).toBe('Charger 8 · connector 2');
   });
 
   it('sums up the sales RRA did not take in the red banner', () => {

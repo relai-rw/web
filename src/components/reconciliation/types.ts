@@ -14,6 +14,9 @@ export interface Decision {
 export interface PumpLine {
   pumpId: string;
   pumpNumber: number;
+  /** A connector of an OCPP charger: its charger and connector number, to read "Charger 8 · connector 2". Null otherwise; absent on older responses. */
+  chargerName?: string | null;
+  connectorId?: number | null;
   productType: string;
   /** What the pump sells, one meter for all of it; absent on reports from before dual pumps. */
   productTypes?: string[];

@@ -131,7 +131,7 @@ export function PointCard({
   onLog: () => void;
 }) {
   const s = LIVE[point.status];
-  const label = pointLabel(point.pump_number, point.product_type);
+  const label = pointLabel(point.pump_number, point.product_type, point);
   const menu = [
     ...(canManage
       ? point.maintenance
@@ -238,7 +238,7 @@ export function MaintenanceBanners({
           key={p.id}
           tone="warning"
           icon={Wrench}
-          title={`${labelFor?.(p) ?? pointLabel(p.pump_number, p.product_type)} has been offline since ${sinceLabel(p.maintenance!.startedAt, now)}`}
+          title={`${labelFor?.(p) ?? pointLabel(p.pump_number, p.product_type, p)} has been offline since ${sinceLabel(p.maintenance!.startedAt, now)}`}
           action={{ label: 'View maintenance log', onClick: onLog }}
         >
           {`Taken out for maintenance${p.maintenance!.startedBy ? ` by ${p.maintenance!.startedBy}` : ''}: ${p.maintenance!.reason}. It shows as Offline in reconciliation until it is back in service.`}
@@ -262,7 +262,7 @@ export function StartMaintenanceModal({
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const label = point ? pointLabel(point.pump_number, point.product_type) : '';
+  const label = point ? pointLabel(point.pump_number, point.product_type, point) : '';
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!point) return;
@@ -328,7 +328,7 @@ export function EndMaintenanceModal({
   const [resolution, setResolution] = useState('');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const label = point ? pointLabel(point.pump_number, point.product_type) : '';
+  const label = point ? pointLabel(point.pump_number, point.product_type, point) : '';
   const submit = async () => {
     if (!point) return;
     setSaving(true);
@@ -475,7 +475,7 @@ export function PumpReportDrawer({ point, onClose }: { point: Point | null; onCl
       })),
     [series],
   );
-  const label = point ? pointLabel(point.pump_number, point.product_type) : '';
+  const label = point ? pointLabel(point.pump_number, point.product_type, point) : '';
   return (
     <Drawer open={point !== null} onClose={onClose} title={`${label} report`} size="large">
       <div className="flex flex-col gap-5">
