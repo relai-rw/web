@@ -135,7 +135,7 @@ export default function AdminPumpsPage() {
         description="Set up each station's pumps and chargers. Live status is on each station's own Pumps page."
         actions={
           <Button kind="primary" icon={Plus} onClick={() => setEditing('new')} disabled={!stations?.length}>
-            Add pump or charger
+            Add a pump
           </Button>
         }
       />
@@ -294,6 +294,8 @@ function PointModal({
   const [status, setStatus] = useState<'active' | 'inactive'>(point?.status ?? 'active');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
+  // Only a charger set up by hand before Connect a charger has these: a new pump or a
+  // fuel pump is offered fuel only, so this is false for both.
   const ev = product.some(isEvProductType);
   // Only a changed product is sent: the API refuses EV · AC, so an AC charger left as it is must not resend it.
   const productChanged = !point || productSetKey(product) !== productSetKey(pumpProducts(point));
@@ -333,8 +335,8 @@ function PointModal({
     <Modal
       open
       onCancel={onClose}
-      title={point ? `Edit ${pointLabel(point.pump_number, point.product_type)}` : 'Add a pump or charger'}
-      okText={point ? 'Save' : 'Add'}
+      title={point ? `Edit ${pointLabel(point.pump_number, point.product_type)}` : 'Add a pump'}
+      okText={point ? 'Save' : 'Add pump'}
       onOk={() => submit()}
       confirmLoading={saving}
       destroyOnHidden
@@ -371,6 +373,12 @@ function PointModal({
             className="w-full"
           />
         </div>
+        {!point ? (
+          <p className="m-0 text-13 text-text-secondary">
+            An EV charger is added with <span className="font-medium text-text">Connect a charger</span> on the
+            station’s Pumps and chargers page, by its manager or company admin, so it reports its own meter.
+          </p>
+        ) : null}
         {ev ? (
           <>
             <div className="flex flex-col gap-2">

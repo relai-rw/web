@@ -20,7 +20,7 @@ export function PlatformCards() {
           {[
             { name: 'Pump 1', meta: 'Gasoline and diesel', dots: ['bg-product-gasoline', 'bg-product-diesel'], on: true },
             { name: 'Pump 2', meta: 'Diesel', dots: ['bg-product-diesel'], on: false },
-            { name: 'Charger 1', meta: 'EV DC', dots: ['bg-product-ev-dc'], on: false },
+            { name: 'Charger 1', meta: 'EV charging', dots: ['bg-product-ev-dc'], on: false },
           ].map((p) => (
             <div
               key={p.name}
@@ -91,7 +91,7 @@ export function PlatformCards() {
         <div className="flex flex-col gap-2.5">
           <Row label="Pump 2 · Diesel" value="−3.2 L · −RWF 9,366" bad />
           <Row label="Pump 1 · Gasoline and diesel" value="−0.4 L" />
-          <Row label="Charger 1 · EV DC" value="0.0 kWh" />
+          <Row label="Charger 1 · EV charging" value="0.0 kWh" />
         </div>
       </Card>
 

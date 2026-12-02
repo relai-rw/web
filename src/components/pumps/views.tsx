@@ -19,11 +19,9 @@ import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overvie
 import { kigaliWindow } from '@/lib/kigali';
 import { cx } from '@/lib/cx';
 import {
-  CONNECTOR_TYPES,
   PUMP_PRODUCT_SETS,
   connectorShort,
   formatMeter,
-  isEvProductType,
   normalizeProductType,
   pointLabel,
   productName,
@@ -566,9 +564,11 @@ export function PumpReportDrawer({ point, onClose }: { point: Point | null; onCl
 export const DEFAULT_PUMP_PRODUCTS: ProductType[] = [...PUMP_PRODUCT_SETS[0]];
 
 /**
- * "What it sells", for adding or editing a pump or charger: the sets a pump can be set
- * up with. `current` is what an existing pump sells today; when that is no longer
- * offered (an EV · AC charger) it stays listed, disabled, so the field still says so.
+ * "What it sells", for adding or editing a pump: the sets a pump can be set up with.
+ * A new pump or a fuel pump sells fuel only, as a charger is added with Connect a
+ * charger. `current` is what an existing pump sells today: a charger set up by hand
+ * is offered EV charging, and keeps its own set listed, disabled, when that is no
+ * longer offered (an EV · AC or DC ultra charger), so the field still says so.
  */
 export function PumpProductField({
   id,
@@ -606,6 +606,10 @@ export function PumpProductField({
   );
 }
 
+/**
+ * "Add a pump": a fuel pump, with its number and what it sells. An EV charger is
+ * not added here: it comes in with Connect a charger, so it reports its own meter.
+ */
 export function AddPointModal({
   stationId,
   open,
@@ -617,16 +621,13 @@ export function AddPointModal({
   open: boolean;
   onClose: () => void;
   onDone: () => void;
-  /** Switches to "Connect a charger", for a charger that talks to Relai over OCPP. */
+  /** Switches to "Connect a charger", for those who may connect one. */
   onConnectCharger?: () => void;
 }) {
   const [number, setNumber] = useState<number | null>(null);
   const [product, setProduct] = useState<ProductType[]>(DEFAULT_PUMP_PRODUCTS);
-  const [connector, setConnector] = useState<string | undefined>(undefined);
-  const [power, setPower] = useState<number | null>(null);
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const ev = product.some(isEvProductType);
 
   useEffect(() => {
     if (!open) return;
@@ -641,19 +642,10 @@ export function AddPointModal({
 
   const submit = async () => {
     if (!number || number < 1) return setProblem('Give it a number of 1 or more, as painted on the forecourt.');
-    if (ev && !connector) return setProblem('Choose the connector this charger uses.');
-    if (ev && !(power && power > 0)) return setProblem('Give the charger’s rated power in kW.');
     setSaving(true);
     try {
-      await addPoint({
-        station_id: stationId,
-        pump_number: number,
-        product_types: product,
-        ...(ev ? { connector_type: connector, power_kw: power! } : {}),
-      });
+      await addPoint({ station_id: stationId, pump_number: number, product_types: product });
       setNumber(null);
-      setConnector(undefined);
-      setPower(null);
       setProblem('');
       onDone();
     } catch (err) {
@@ -667,8 +659,8 @@ export function AddPointModal({
     <Modal
       open={open}
       onCancel={onClose}
-      title="Add a pump or charger"
-      okText={ev ? 'Add charger' : 'Add pump'}
+      title="Add a pump"
+      okText="Add pump"
       onOk={submit}
       confirmLoading={saving}
       destroyOnHidden
@@ -676,15 +668,6 @@ export function AddPointModal({
       <div className="flex flex-col gap-4">
         {problem ? <Banner tone="danger" title={problem} /> : null}
         <PumpProductField id="pt-product" value={product} onChange={setProduct} />
-        {ev && onConnectCharger ? (
-          <Banner
-            tone="info"
-            title="Does this charger connect to Relai?"
-            action={{ label: 'Connect a charger', onClick: onConnectCharger }}
-          >
-            A charger with OCPP settings reports its own status here. Add it with Connect a charger instead. This form is for a charger the attendants record by hand.
-          </Banner>
-        ) : null}
         <div className="flex flex-col gap-2">
           <label htmlFor="pt-number" className="text-13 font-medium text-text-secondary">
             Number
@@ -701,35 +684,24 @@ export function AddPointModal({
             Pumps and chargers share one numbering at a station, as attendants pick them by it.
           </p>
         </div>
-        {ev ? (
-          <>
-            <div className="flex flex-col gap-2">
-              <label htmlFor="pt-connector" className="text-13 font-medium text-text-secondary">
-                Connector
-              </label>
-              <Select
-                id="pt-connector"
-                value={connector}
-                onChange={setConnector}
-                placeholder="Choose a connector"
-                options={CONNECTOR_TYPES.map((c) => ({ value: c, label: connectorShort(c) }))}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <label htmlFor="pt-power" className="text-13 font-medium text-text-secondary">
-                Rated power (kW)
-              </label>
-              <InputNumber
-                id="pt-power"
-                min={1}
-                max={1000}
-                value={power}
-                onChange={(v) => setPower(v)}
-                className="w-full"
-              />
-            </div>
-          </>
-        ) : null}
+        <p className="m-0 text-13 text-text-secondary">
+          An EV charger is added with{' '}
+          {onConnectCharger ? (
+            <button
+              type="button"
+              onClick={onConnectCharger}
+              className={cx(
+                'cursor-pointer border-0 bg-transparent p-0 text-13 font-medium text-link hover:underline',
+                focusRing,
+              )}
+            >
+              Connect a charger
+            </button>
+          ) : (
+            <span className="font-medium text-text">Connect a charger</span>
+          )}
+          , so it reports its own meter.
+        </p>
       </div>
     </Modal>
   );

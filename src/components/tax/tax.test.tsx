@@ -416,11 +416,11 @@ describe('platform tax types', () => {
     { product_type: 'EV_DC_ULTRA', tax_type: 'A', tax_rate: 0, updated_at: '2026-11-24T08:00:00Z' },
   ];
 
-  it('lists the products sold today, without AC charging, and no “to confirm”', () => {
+  it('lists the products sold today, without AC or DC ultra charging, and no “to confirm”', () => {
     render(<TaxTypesTable rows={rows} onChanged={() => {}} />);
     const text = screen.getAllByRole('row').map((r) => r.textContent ?? '');
-    expect(screen.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Gasoline', 'Diesel', 'EV · DC fast', 'EV · DC ultra']);
-    expect(document.body.textContent).not.toMatch(/AC|to confirm/);
+    expect(screen.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Gasoline', 'Diesel', 'EV charging']);
+    expect(document.body.textContent).not.toMatch(/AC|ultra|to confirm/);
     expect(text[3]).toContain('14,630 → no VAT');
   });
 

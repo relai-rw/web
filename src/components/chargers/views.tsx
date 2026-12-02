@@ -39,7 +39,6 @@ import {
   NAME_MAX,
   addChargePoint,
   ago,
-  chargerProductName,
   chargingActionOf,
   chargingLabel,
   chargingOutcome,
@@ -50,7 +49,6 @@ import {
   connectorLine,
   connectorLook,
   firstConnectors,
-  freeNumber,
   getMessages,
   kigaliExact,
   linkable,
@@ -61,6 +59,7 @@ import {
   renameChargePoint,
   replyOutcome,
   retireChargePoint,
+  retiredProductName,
   setAllowNoPassword,
   rotatePassword,
   sendCharging,
@@ -72,7 +71,6 @@ import {
   type ChargerDraft,
   type ChargerGroup,
   type ChargerProblems,
-  type ChargerProduct,
   type ConfigurationKey,
   type Connection,
   type ConnectorDraft,
@@ -292,16 +290,11 @@ export function ConnectionSettings({ connection }: { connection: Connection }) {
 
 /* ------------------------------------------------------------ Add a charger */
 
-const PRODUCT_CHOICES: Array<{ value: ChargerProduct; label: string }> = [
-  { value: 'EV_DC_FAST', label: 'DC fast' },
-  { value: 'EV_DC_ULTRA', label: 'DC ultra' },
-];
-
-/** "Charger 5 · DC fast · CCS2 · 60 kW", for the list of chargers already set up. */
+/** "Charger 5 · CCS2 · 60 kW", for the list of chargers already set up (a retired product named too). */
 const linkLabel = (p: Point) =>
   [
     pointLabel(p.pump_number, p.product_type),
-    chargerProductName(p.product_type),
+    retiredProductName(p.product_type),
     connectorShort(p.connector_type) || null,
     p.power_kw ? `${p.power_kw} kW` : null,
   ]
@@ -331,6 +324,7 @@ function ConnectorRow({
   index: number;
   row: ConnectorDraft;
   rows: ConnectorDraft[];
+  /** Chargers set up here by hand and not on a charger yet. None: every connector is new, and nothing asks. */
   spare: Point[];
   problems: ConnectorProblems;
   canRemove: boolean;
@@ -353,24 +347,23 @@ function ConnectorRow({
           </Button>
         ) : null}
       </div>
-      <div className="flex flex-col gap-2">
-        <span id={`${id}-mode`} className={fieldLabel}>
-          What it is
-        </span>
-        <Segmented<ConnectorDraft['mode']>
-          aria-labelledby={`${id}-mode`}
-          block
-          value={row.mode}
-          onChange={onMode}
-          options={[
-            { value: 'existing', label: 'Existing charger', disabled: spare.length === 0 },
-            { value: 'new', label: 'New connector' },
-          ]}
-        />
-        {spare.length === 0 ? (
-          <p className="m-0 text-12 text-text-muted">No charger here was set up by hand, so each connector is new.</p>
-        ) : null}
-      </div>
+      {spare.length || row.mode === 'existing' ? (
+        <div className="flex flex-col gap-2">
+          <span id={`${id}-mode`} className={fieldLabel}>
+            What it is
+          </span>
+          <Segmented<ConnectorDraft['mode']>
+            aria-labelledby={`${id}-mode`}
+            block
+            value={row.mode}
+            onChange={onMode}
+            options={[
+              { value: 'new', label: 'New connector' },
+              { value: 'existing', label: 'Existing charger' },
+            ]}
+          />
+        </div>
+      ) : null}
       {row.mode === 'existing' ? (
         <div className="flex flex-col gap-2">
           <label htmlFor={`${id}-pump`} className={fieldLabel}>
@@ -386,84 +379,52 @@ function ConnectorRow({
             options={spare.map((p) => ({ value: p.id, label: linkLabel(p), disabled: chosenElsewhere.has(p.id) }))}
           />
           <Note id={`${id}-pump-note`} error={problems.pump}>
-            It keeps its number, sales and readings.
+            A charger attendants read by hand until now. It keeps its number, sales and readings.
           </Note>
         </div>
       ) : (
-        <>
-          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <label htmlFor={`${id}-number`} className={fieldLabel}>
-                Number
-              </label>
-              <InputNumber
-                id={`${id}-number`}
-                min={1}
-                max={99}
-                precision={0}
-                value={row.number}
-                onChange={(v) => onChange({ number: v })}
-                status={problems.number ? 'error' : undefined}
-                aria-describedby={`${id}-number-note`}
-                className="w-full"
-              />
-              <Note id={`${id}-number-note`} error={problems.number}>
-                Attendants pick it by this number.
-              </Note>
-            </div>
-            <div className="flex flex-col gap-2">
-              <label htmlFor={`${id}-power`} className={fieldLabel}>
-                Power (kW)
-              </label>
-              <InputNumber
-                id={`${id}-power`}
-                min={1}
-                max={1000}
-                value={row.power}
-                onChange={(v) => onChange({ power: v })}
-                status={problems.power ? 'error' : undefined}
-                aria-describedby={problems.power ? `${id}-power-note` : undefined}
-                className="w-full"
-              />
-              <Note id={`${id}-power-note`} error={problems.power} />
-            </div>
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${id}-type`} className={fieldLabel}>
+              Connector type
+            </label>
+            <Select
+              id={`${id}-type`}
+              value={row.connector}
+              onChange={(connector: string) => onChange({ connector })}
+              options={DC_CONNECTOR_TYPES.map((c) => ({ value: c, label: connectorShort(c) }))}
+            />
           </div>
-          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <span id={`${id}-product`} className={fieldLabel}>
-                Sells
-              </span>
-              <Segmented<ChargerProduct>
-                aria-labelledby={`${id}-product`}
-                block
-                value={row.product}
-                onChange={(product) => onChange({ product })}
-                options={PRODUCT_CHOICES}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <label htmlFor={`${id}-type`} className={fieldLabel}>
-                Connector type
-              </label>
-              <Select
-                id={`${id}-type`}
-                value={row.connector}
-                onChange={(connector: string) => onChange({ connector })}
-                options={DC_CONNECTOR_TYPES.map((c) => ({ value: c, label: connectorShort(c) }))}
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${id}-power`} className={fieldLabel}>
+              Power (kW)
+            </label>
+            <InputNumber
+              id={`${id}-power`}
+              min={1}
+              max={1000}
+              value={row.power}
+              onChange={(v) => onChange({ power: v })}
+              status={problems.power ? 'error' : undefined}
+              aria-describedby={problems.power ? `${id}-power-note` : undefined}
+              className="w-full"
+            />
+            <Note id={`${id}-power-note`} error={problems.power} />
           </div>
-        </>
+        </div>
       )}
     </div>
   );
 }
 
 /**
- * "Add charger": a charger that connects over OCPP, with its connectors. A
- * connector is either a charger already set up here by hand (it keeps its
- * number and history) or a new one. On success the panel shows the connection
- * settings, the only time the password is given. Mounted only while open.
+ * "Connect a charger": a charger that connects over OCPP, with its connectors.
+ * It starts with two new connectors, CCS2 at 120 kW, as the Winline 240 kW has.
+ * A new connector sells EV charging and the API gives it the next free number at
+ * the station. Only when the station has chargers set up by hand that are not on
+ * a charger yet can a connector be one of those instead (it keeps its number and
+ * history). On success the panel shows the connection settings, the only time
+ * the password is given. Mounted only while open.
  */
 export function AddChargerPanel({
   stationId,
@@ -473,18 +434,17 @@ export function AddChargerPanel({
   onCreated,
 }: {
   stationId: string;
-  /** The station's live rows: their numbers are taken, and its chargers set up by hand can be linked. */
+  /** The station's live rows: its chargers set up by hand can be linked. */
   points: Point[];
   defaultName: string;
   onClose: () => void;
   onCreated: (charger: ChargePoint) => void;
 }) {
-  const [draft, setDraft] = useState<ChargerDraft>(() => ({ name: defaultName, identity: '', connectors: firstConnectors(points) }));
+  const [draft, setDraft] = useState<ChargerDraft>(() => ({ name: defaultName, identity: '', connectors: firstConnectors() }));
   const [problems, setProblems] = useState<ChargerProblems>({ connectors: [] });
   const [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<{ charger: ChargePoint; connection: Connection } | null>(null);
-  const taken = points.map((p) => p.pump_number);
   const spare = linkable(points);
   const count = draft.connectors.length;
 
@@ -493,14 +453,9 @@ export function AddChargerPanel({
   };
   const change = (key: number, patch: Partial<ConnectorDraft>) =>
     setRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const mode = (key: number, next: ConnectorDraft['mode']) =>
-    setRows((rows) =>
-      rows.map((r) =>
-        r.key !== key ? r : { ...r, mode: next, number: next === 'new' && !r.number ? freeNumber(taken, rows, key) : r.number },
-      ),
-    );
+  const mode = (key: number, next: ConnectorDraft['mode']) => change(key, { mode: next });
   const add = () => {
-    setRows((rows) => [...rows, newConnector(Math.max(-1, ...rows.map((r) => r.key)) + 1, freeNumber(taken, rows))]);
+    setRows((rows) => [...rows, newConnector(Math.max(-1, ...rows.map((r) => r.key)) + 1)]);
     setProblems({ connectors: [] });
   };
   const remove = (key: number) => {
@@ -510,7 +465,7 @@ export function AddChargerPanel({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const checked = checkCharger(stationId, draft, taken);
+    const checked = checkCharger(stationId, draft);
     setProblems(checked.problems);
     if (!checked.body) return;
     setFailure('');
@@ -590,7 +545,9 @@ export function AddChargerPanel({
               <span className="text-12 text-text-muted">{`${count} of ${MAX_CONNECTORS}`}</span>
             </div>
             <p className="m-0 text-12 text-text-muted">
-              In the order the charger numbers them: the first here is its connector 1.
+              In the order the charger numbers them: the first here is its connector 1. A Winline 240 kW has 2 CCS2
+              connectors at 120 kW each. Each new connector sells EV charging and gets the next free number at this
+              station.
             </p>
             {draft.connectors.map((row, i) => (
               <ConnectorRow
