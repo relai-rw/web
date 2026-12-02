@@ -59,10 +59,6 @@ export const getSeries = (pumpId: string, from: string, to: string) =>
   api.get(`/analytics/pump/${pumpId}/series`, { params: { from, to } }).then((r) => r.data as PumpSeries);
 export const nextNumber = (stationId: string) =>
   api.get('/pumps/next-number', { params: { stationId } }).then((r) => (r.data as { nextNumber: number }).nextNumber);
-export const addPoint = (body: {
-  station_id: string;
-  pump_number: number;
-  product_types: string[];
-  connector_type?: string;
-  power_kw?: number;
-}) => api.post('/pumps', body);
+/** Adds a fuel pump. A charger is added with Connect a charger: the API refuses an EV product here. */
+export const addPoint = (body: { station_id: string; pump_number: number; product_types: string[] }) =>
+  api.post('/pumps', body);

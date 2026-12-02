@@ -89,7 +89,7 @@ describe('EV · AC, no longer sold', () => {
 
   it('is not offered for a new price', async () => {
     render(<SchedulePanel draft={{ editing: null, product: 'GASOLINE' }} current={{}} canEdit onProduct={vi.fn()} onSave={vi.fn()} onCancelChange={vi.fn()} onDone={vi.fn()} />);
-    expect(await options()).toEqual(['Gasoline', 'Diesel', 'EV · DC fast', 'EV · DC ultra']);
+    expect(await options()).toEqual(['Gasoline', 'Diesel', 'EV charging']);
   });
 
   it('starts a new change on a product still sold, even after editing an AC one', () => {
@@ -107,5 +107,28 @@ describe('EV · AC, no longer sold', () => {
     expect(screen.getByText('EV · AC')).toBeTruthy();
     expect(screen.getByText(/no longer sold/)).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('EV charging, the one EV product', () => {
+  const ultra = { id: 'u', product_type: 'EV_DC_ULTRA', unit: 'KWH', price_per_unit: 480, effective_at: '2026-10-01T04:00:00Z' };
+
+  it('is priced per kWh under its own name', () => {
+    const row = { id: 'e', product_type: 'EV_DC_FAST', unit: 'KWH', price_per_unit: 380, effective_at: '2026-10-01T04:00:00Z' };
+    render(<PriceCard product="EV_DC_FAST" row={row} selected={false} editable onPick={vi.fn()} />);
+    expect(screen.getByText('EV charging')).toBeTruthy();
+    expect(screen.getByText('EV')).toBeTruthy();
+    expect(screen.getByRole('button')).toBeTruthy();
+  });
+
+  it('shows an old DC ultra price as no longer sold, and keeps a scheduled DC ultra change by name', () => {
+    const { unmount } = render(<PriceCard product="EV_DC_ULTRA" row={ultra} selected={false} editable onPick={vi.fn()} />);
+    expect(screen.getByText('EV · DC ultra')).toBeTruthy();
+    expect(screen.getByText(/no longer sold/)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    unmount();
+
+    render(<SchedulePanel draft={{ editing: ultra, product: 'EV_DC_ULTRA' }} current={{}} canEdit onProduct={vi.fn()} onSave={vi.fn()} onCancelChange={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByTitle('EV · DC ultra')).toBeTruthy();
   });
 });

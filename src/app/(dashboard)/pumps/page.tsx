@@ -137,7 +137,7 @@ export default function PumpsPage() {
             ) : null}
             {canAdd ? (
               <Button kind="primary" icon={Plus} onClick={() => setAdding(true)}>
-                Add pump or charger
+                Add a pump
               </Button>
             ) : null}
           </>

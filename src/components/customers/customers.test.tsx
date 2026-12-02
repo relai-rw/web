@@ -56,11 +56,11 @@ describe('customer wording', () => {
     expect(screen.getAllByRole('textbox').map((i) => i.getAttribute('aria-label'))).toEqual([
       'Gasoline discount',
       'Diesel discount',
-      'EV · DC fast discount',
-      'EV · DC ultra discount',
+      'EV charging discount',
     ]);
-    expect(discountProducts([{ product_type: 'EV_AC', amount_per_unit: 15 }])).toEqual(['GASOLINE', 'DIESEL', 'EV_AC', 'EV_DC_FAST', 'EV_DC_ULTRA']);
-    expect(discountProducts([{ product_type: 'EV_AC', amount_per_unit: 0 }])).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA']);
+    expect(discountProducts([{ product_type: 'EV_AC', amount_per_unit: 15 }])).toEqual(['GASOLINE', 'DIESEL', 'EV_AC', 'EV_DC_FAST']);
+    expect(discountProducts([{ product_type: 'EV_AC', amount_per_unit: 0 }])).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST']);
+    expect(discountProducts([{ product_type: 'EV_DC_ULTRA', amount_per_unit: 25 }])).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA']);
   });
 });
 

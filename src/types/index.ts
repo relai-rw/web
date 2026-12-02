@@ -32,7 +32,7 @@ export type StationType = 'FUEL' | 'EV' | 'HYBRID';
 
 export type FuelType = 'GASOLINE' | 'DIESEL';
 
-/** EV charge tiers. Each is priced separately — fast charging costs more per kWh. */
+/** EV products. EV_DC_FAST is EV charging, the one sold now; EV_AC and EV_DC_ULTRA are retired and stay for old rows. */
 export type EvProductType = 'EV_AC' | 'EV_DC_FAST' | 'EV_DC_ULTRA';
 
 /** Anything a station sells, measured in liters (fuel) or kWh (EV). */
@@ -141,7 +141,7 @@ export interface FuelPrice {
   /** Legacy alias for productType. */
   fuelType: ProductType;
   unit: ProductUnit;
-  /** RWF per liter, or per kWh for an EV tier. */
+  /** RWF per liter, or per kWh for EV charging. */
   price: number;
   previousPrice?: number;
   effectiveDate: string;

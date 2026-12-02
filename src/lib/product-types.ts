@@ -13,21 +13,23 @@ export const FUEL_PRODUCT_TYPES: ProductType[] = ['GASOLINE', 'DIESEL'];
 export const EV_PRODUCT_TYPES: ProductType[] = ['EV_AC', 'EV_DC_FAST', 'EV_DC_ULTRA'];
 
 /**
- * What is on sale now, in the usual order. EV · AC is no longer offered: old sales
- * and prices keep it and still show by name, but nothing new is set up with it.
+ * What is on sale now, in the usual order. EV charging (`EV_DC_FAST`) is the one EV
+ * product. EV · AC and EV · DC ultra are no longer offered: old sales and prices
+ * keep them and still show by name, but nothing new is set up with them.
  */
-export const SELLABLE_PRODUCT_TYPES: ProductType[] = ['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA'];
+export const SELLABLE_PRODUCT_TYPES: ProductType[] = ['GASOLINE', 'DIESEL', 'EV_DC_FAST'];
 
 /**
  * What a pump or charger can be set up to sell, and nothing else. Most fuel pumps
  * dispense both fuels from one meter, so that set comes first and is the default.
+ * A pump is added with a fuel set only; a charger comes in with Connect a charger
+ * (see `pumpProductSetChoices`).
  */
 export const PUMP_PRODUCT_SETS: ReadonlyArray<readonly ProductType[]> = [
   ['GASOLINE', 'DIESEL'],
   ['GASOLINE'],
   ['DIESEL'],
   ['EV_DC_FAST'],
-  ['EV_DC_ULTRA'],
 ];
 
 export const CONNECTOR_TYPES: ConnectorType[] = ['TYPE2', 'CCS', 'CHADEMO', 'GBT', 'TESLA'];
@@ -43,9 +45,9 @@ const CONNECTOR_LABELS: Record<ConnectorType, string> = {
 const PRODUCT_LABELS: Record<ProductType, string> = {
   GASOLINE: 'Gasoline',
   DIESEL: 'Diesel',
-  EV_AC: 'EV · AC (Normal)',
-  EV_DC_FAST: 'EV · DC Fast',
-  EV_DC_ULTRA: 'EV · DC Ultra-Fast',
+  EV_AC: 'EV · AC (retired)',
+  EV_DC_FAST: 'EV charging',
+  EV_DC_ULTRA: 'EV · DC ultra (retired)',
 };
 
 /** Compact label for table tags and chart axes, where the full name does not fit. */
@@ -53,8 +55,8 @@ const PRODUCT_SHORT_LABELS: Record<ProductType, string> = {
   GASOLINE: 'Gasoline',
   DIESEL: 'Diesel',
   EV_AC: 'AC',
-  EV_DC_FAST: 'DC Fast',
-  EV_DC_ULTRA: 'DC Ultra',
+  EV_DC_FAST: 'EV',
+  EV_DC_ULTRA: 'DC ultra',
 };
 
 /**
@@ -62,7 +64,8 @@ const PRODUCT_SHORT_LABELS: Record<ProductType, string> = {
  *
  * Deliberately separate from the accent: the accent means "interactive", so reusing
  * it to encode a product would make green mean both "electric" and "clickable".
- * Fuels are opposed hues; the three EV tiers form a sequential ramp.
+ * Fuels are opposed hues; EV charging is green, and the retired EV products keep
+ * their own greens so old sales still read apart.
  *
  * Colour is never the only encoding — deuteranopes cannot reliably separate the
  * ochre from the sage greens, so every series carries a direct label as well.
@@ -168,21 +171,21 @@ export function formatUnitPrice(price: number | undefined | null, unit: ProductU
   return `RWF ${Number(price ?? 0).toLocaleString()}/${unitLabel(unit)}`;
 }
 
-/** The design's codes, for tags in tables: GAS, DSL, EV DC, EV ULTRA (and EV AC on old sales). */
+/** The design's codes, for tags in tables: GAS, DSL, EV (and EV AC, EV ULTRA on old sales). */
 const PRODUCT_CODES: Record<ProductType, string> = {
   GASOLINE: 'GAS',
   DIESEL: 'DSL',
   EV_AC: 'EV AC',
-  EV_DC_FAST: 'EV DC',
+  EV_DC_FAST: 'EV',
   EV_DC_ULTRA: 'EV ULTRA',
 };
 
-/** The design's product names, for legends and lists: "EV · DC fast". */
+/** The design's product names, for legends and lists: "EV charging". */
 const PRODUCT_NAMES: Record<ProductType, string> = {
   GASOLINE: 'Gasoline',
   DIESEL: 'Diesel',
   EV_AC: 'EV · AC',
-  EV_DC_FAST: 'EV · DC fast',
+  EV_DC_FAST: 'EV charging',
   EV_DC_ULTRA: 'EV · DC ultra',
 };
 
@@ -198,11 +201,11 @@ const PRODUCT_WORDS: Record<ProductType, string> = {
   GASOLINE: 'gasoline',
   DIESEL: 'diesel',
   EV_AC: 'EV AC',
-  EV_DC_FAST: 'EV DC',
+  EV_DC_FAST: 'EV charging',
   EV_DC_ULTRA: 'EV DC ultra',
 };
 
-/** What a company sells, as a sentence lists it: "Gasoline, diesel, EV AC, EV DC". */
+/** What a company sells, as a sentence lists it: "Gasoline, diesel, EV charging". */
 export function productList(types: readonly string[]): string {
   const known = new Set(types.map(normalizeProductType));
   const text = PRODUCT_TYPES.filter((t) => known.has(t))
@@ -217,8 +220,8 @@ export function isSellableProduct(type: string | undefined | null): boolean {
 
 /**
  * Products to offer in a picker or filter: what is sold now, plus `keep` when it is an
- * old one already chosen (a scheduled EV · AC change, a link to AC sales), so the
- * control still names it rather than showing a raw code.
+ * old one already chosen (a scheduled EV · AC change, a link to DC ultra sales), so
+ * the control still names it rather than showing a raw code.
  */
 export function productChoices(keep?: string | null): ProductType[] {
   if (!keep || isSellableProduct(keep)) return SELLABLE_PRODUCT_TYPES;
@@ -226,7 +229,7 @@ export function productChoices(keep?: string | null): ProductType[] {
   return PRODUCT_TYPES.filter((t) => t === old || isSellableProduct(t));
 }
 
-/** Codes in the usual order (gasoline, diesel, then the EV tiers), each once. */
+/** Codes in the usual order (gasoline, diesel, then EV), each once. */
 export function sortProducts(types: readonly string[]): ProductType[] {
   const known = new Set(types.map(normalizeProductType));
   return PRODUCT_TYPES.filter((t) => known.has(t));
@@ -252,7 +255,7 @@ export function pumpProducts(pump: PumpProductFields | null | undefined): Produc
   return [normalizeProductType(pump?.product_type ?? pump?.productType ?? pump?.fuel_type ?? pump?.fuelType)];
 }
 
-/** "Gasoline and diesel", "EV · DC fast": what a pump sells, where there is room for one label. */
+/** "Gasoline and diesel", "EV charging": what a pump sells, where there is room for one label. */
 export function productSetName(types: readonly string[]): string {
   const names = sortProducts(types).map((t, i) => (i && !isEvProductType(t) ? productName(t).toLowerCase() : productName(t)));
   if (names.length < 3) return names.join(' and ');
@@ -269,11 +272,15 @@ export function productSetFromKey(key: string): ProductType[] {
 }
 
 /**
- * The sets to offer for a pump: the sellable ones, plus the pump's own when it is
- * no longer offered (an EV · AC charger), so editing it shows what it is today.
+ * The sets to offer for a pump. A new pump, or a fuel pump being edited, sells fuel
+ * only: a charger is added with Connect a charger, and a fuel pump does not turn
+ * into one. A charger set up by hand before that (being edited) is offered EV
+ * charging, plus its own set when that is no longer offered (an EV · AC or DC
+ * ultra charger), so editing it shows what it is today.
  */
 export function pumpProductSetChoices(current?: readonly string[] | null): Array<{ types: ProductType[]; sellable: boolean }> {
-  const sets = PUMP_PRODUCT_SETS.map((s) => ({ types: [...s], sellable: true }));
+  const charger = Boolean(current?.some(isEvProductType));
+  const sets = PUMP_PRODUCT_SETS.filter((s) => s.some(isEvProductType) === charger).map((s) => ({ types: [...s], sellable: true }));
   if (!current?.length) return sets;
   const key = productSetKey(current);
   return sets.some((s) => productSetKey(s.types) === key) ? sets : [...sets, { types: sortProducts(current), sellable: false }];
