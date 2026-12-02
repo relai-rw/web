@@ -93,7 +93,7 @@ export function ReconciliationPanel({ summary, loading }: { summary: Reconciliat
                   <TriangleAlert size={16} aria-hidden className={cx('shrink-0', missing ? 'text-warning' : 'text-danger')} />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-14 font-semibold text-text">
-                      {pointLabel(item.pumpNumber, item.productType)} · {productSetName(pumpProducts(item))}
+                      {pointLabel(item.pumpNumber, item.productType, item)} · {productSetName(pumpProducts(item))}
                     </span>
                     <span className="text-12 text-text-muted">
                       {missing
@@ -260,7 +260,7 @@ export function PumpsPanel({ pumps, loading, error, onRetry }: { pumps: LivePump
               return (
                 <tr key={p.id} role="row" className={cx(pad, 'flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1')}>
                   <th role="rowheader" scope="row" className="min-w-16.5 p-0 text-left text-14 font-semibold whitespace-nowrap text-text">
-                    {pointLabel(p.pump_number, p.product_type)}
+                    {pointLabel(p.pump_number, p.product_type, p)}
                   </th>
                   <td role="cell" className="mr-auto p-0">
                     <ProductTags types={pumpProducts(p)} size="sm" />
@@ -325,7 +325,7 @@ export function RecentSalesPanel({ sales, loading, error, onRetry }: { sales: Re
                 return (
                   <tr key={s.id}>
                     <td className={cx(cell, 'font-mono text-13 text-text-secondary')}>{clock(s.timestamp)}</td>
-                    <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{s.pumps?.pump_number != null ? pointLabel(s.pumps.pump_number, product) : '—'}</td>
+                    <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>{s.pumps?.pump_number != null ? pointLabel(s.pumps.pump_number, product, s.pumps) : '—'}</td>
                     <td className={cell}>
                       <Tag color={productColor(product)}>{productCode(product)}</Tag>
                     </td>

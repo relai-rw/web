@@ -115,7 +115,7 @@ export function PumpTable({
                       className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left"
                     >
                       <span className="text-14 font-semibold whitespace-nowrap text-text">
-                        {pointLabel(l.pumpNumber, l.productType)}
+                        {pointLabel(l.pumpNumber, l.productType, l)}
                       </span>
                       <ProductTags types={pumpProducts(l)} />
                     </button>
@@ -416,7 +416,7 @@ export function ShiftPanel({
   error: string | null;
   onRetry: () => void;
 }) {
-  const label = pointLabel(line.pumpNumber, line.productType);
+  const label = pointLabel(line.pumpNumber, line.productType, line);
   const gap = line.volumeDifference;
   const meta =
     line.reviewReason === 'variance' && gap !== null && gap < 0
@@ -521,7 +521,7 @@ export function ResolvePanel({
   canDecide: boolean;
   onDecide: (body: { decision: 'explained' | 'flagged'; note: string; shift_id?: string }) => Promise<void>;
 }) {
-  const label = pointLabel(line.pumpNumber, line.productType);
+  const label = pointLabel(line.pumpNumber, line.productType, line);
   const history = decisions.filter((d) => d.pumpId === line.pumpId);
   // Whose shift to flag: the one with the largest gap, unless someone picks another.
   const flaggable = (shifts?.shifts ?? []).filter((s) => s.shiftId && s.attendant);

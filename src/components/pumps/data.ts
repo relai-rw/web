@@ -35,6 +35,8 @@ export interface Point {
   charge_point_id?: string | null;
   /** Its connector number on that charger: 1, 2. */
   ocpp_connector_id?: number | null;
+  /** That charger's name, to call the connector "Charger 8 · connector 2". */
+  charger_name?: string | null;
   /** What the charger last reported for it: "Charging", "Faulted". */
   ocpp_status?: string | null;
 }

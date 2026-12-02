@@ -771,7 +771,8 @@ export function StatementTable({ statement, now }: { statement: Statement; now: 
         <tbody>
           {rows.map((e) => {
             const s = e.sale;
-            const title = s ? `${s.station ?? 'Station'}${s.pump_number ? ` · Pump ${s.pump_number}` : ''}` : `${ENTRY_TITLE[e.kind]}${e.method ? ` · ${METHOD[e.method]}` : ''}`;
+            const where = s?.pump_label ?? (s?.pump_number ? `Pump ${s.pump_number}` : null);
+            const title = s ? `${s.station ?? 'Station'}${where ? ` · ${where}` : ''}` : `${ENTRY_TITLE[e.kind]}${e.method ? ` · ${METHOD[e.method]}` : ''}`;
             const sub = s
               ? [s.card, s.vehicle_plate, s.attendant].filter(Boolean).join(' · ')
               : [e.reference, e.note].filter(Boolean).join(' · ') || ' ';

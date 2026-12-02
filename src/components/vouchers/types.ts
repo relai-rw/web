@@ -56,7 +56,8 @@ export interface Voucher {
   used_at: string | null;
   amount_applied: number | null;
   station: string | null;
-  sale: { id: string; total_amount: number | null; at: string | null; pump_number: number | null; attendant: string | null } | null;
+  /** pump_label: "Pump 1", "Charger 4", or "Charger 8 · connector 2"; absent on older responses. */
+  sale: { id: string; total_amount: number | null; at: string | null; pump_number: number | null; pump_label?: string | null; attendant: string | null } | null;
   voided_at: string | null;
   void_reason: string | null;
   voided_by: string | null;

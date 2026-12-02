@@ -89,6 +89,15 @@ describe('PumpTable', () => {
     expect(total.textContent).toContain('−3.6 L');
   });
 
+  it("names a charger's connector by its charger, as the charge screens do", () => {
+    const connector = line({ pumpId: 'p9', pumpNumber: 9, productType: 'EV_DC_FAST', unit: 'KWH', chargerName: 'Charger 8', connectorId: 2 });
+    const byHand = line({ pumpId: 'p4', pumpNumber: 4, productType: 'EV_DC_FAST', unit: 'KWH' });
+    render(<PumpTable report={report([connector, byHand])} selected={null} onSelect={vi.fn()} />);
+    const [, first, second] = screen.getAllByRole('row');
+    expect(within(first).getByRole('rowheader').textContent).toContain('Charger 8 · connector 2');
+    expect(within(second).getByRole('rowheader').textContent).toContain('Charger 4');
+  });
+
   it('tags a dual pump with both fuels on its one line', () => {
     render(<PumpTable report={report([line({ productTypes: ['GASOLINE', 'DIESEL'] }), pump2])} selected={null} onSelect={vi.fn()} />);
     const [, dual, single] = screen.getAllByRole('row');

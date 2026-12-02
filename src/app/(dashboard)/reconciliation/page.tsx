@@ -163,7 +163,7 @@ function ReconciliationView() {
   };
 
   const exportRows = (report?.pumpBreakdown ?? []).map((l) => ({
-    pump: `${pointLabel(l.pumpNumber, l.productType)} · ${productSetName(pumpProducts(l))}`,
+    pump: `${pointLabel(l.pumpNumber, l.productType, l)} · ${productSetName(pumpProducts(l))}`,
     opening: l.openingReading ?? '',
     closing: l.closingReading ?? '',
     metered: l.meteredQuantity === null ? '' : formatMeter(l.meteredQuantity, l.unit),

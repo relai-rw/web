@@ -183,7 +183,7 @@ export function VouchersTable({
                     <span className="flex flex-col gap-0.5">
                       <span className="text-14 font-semibold text-text">
                         {v.station ?? 'A station'}
-                        {v.sale?.pump_number ? ` · Pump ${v.sale.pump_number}` : ''}
+                        {v.sale?.pump_label ? ` · ${v.sale.pump_label}` : v.sale?.pump_number ? ` · Pump ${v.sale.pump_number}` : ''}
                       </span>
                       <span className="text-12 text-text-muted">
                         {[v.used_at ? usedLabel(v.used_at, now) : null, v.sale?.attendant, unusedPart ? `rest RWF ${num(unusedPart)} paid another way` : null].filter(Boolean).join(' · ')}

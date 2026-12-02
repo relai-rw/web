@@ -1,5 +1,6 @@
 import api from '@/lib/api';
 import { KIGALI_OFFSET_MS } from '@/lib/kigali';
+import { pointLabel } from '@/lib/product-types';
 import type { StatusTone } from '@/components/ui';
 
 /**
@@ -75,6 +76,9 @@ export interface SaleReceipt {
   at: string;
   sale_at: string;
   pump_number: number | null;
+  /** A sale on a connector of an OCPP charger: its charger and connector number. Absent on older responses. */
+  charger_name?: string | null;
+  connector_id?: number | null;
   attendant_name: string | null;
   product_type: string | null;
   quantity: number;
@@ -419,9 +423,9 @@ export function itemState(i: Pick<DeviceItem, 'status' | 'qty_unit_cd'>): { labe
 }
 
 /** A failed or waiting receipt's place in the banner: "Charger 1 · 09:02 · RRA said … (882)". */
-export function pointName(r: Pick<SaleReceipt, 'pump_number' | 'product_type'>): string {
+export function pointName(r: Pick<SaleReceipt, 'pump_number' | 'product_type' | 'charger_name' | 'connector_id'>): string {
   if (r.pump_number == null) return '—';
-  return `${String(r.product_type ?? '').startsWith('EV_') ? 'Charger' : 'Pump'} ${r.pump_number}`;
+  return pointLabel(r.pump_number, r.product_type, { chargerName: r.charger_name, connectorId: r.connector_id });
 }
 
 /** The Kigali day of an instant, as YYYY-MM-DD. */
