@@ -32,7 +32,8 @@ export interface Sale {
   voided_at: string | null;
   void_reason: string | null;
   users?: { id: string; name: string | null } | null;
-  pumps?: { pump_number: number; product_type?: string } | null;
+  /** A connector of an OCPP charger also carries its charger, to read "Charger 8 · connector 2". */
+  pumps?: { pump_number: number; product_type?: string; charger_name?: string | null; ocpp_connector_id?: number | null } | null;
   /** Set on sales with a membership card or a voucher. */
   list_unit_price?: number | null;
   discount_amount?: number | null;
@@ -203,7 +204,7 @@ export function SaleDrawer({
   const rows: Array<[string, ReactNode]> = [
     [
       'Pump',
-      sale.pumps ? `${pointLabel(sale.pumps.pump_number, sale.product_type)} · ${productName(sale.product_type)}` : productName(sale.product_type),
+      sale.pumps ? `${pointLabel(sale.pumps.pump_number, sale.product_type, sale.pumps)} · ${productName(sale.product_type)}` : productName(sale.product_type),
     ],
     ...(sale.charging_session_id
       ? ([

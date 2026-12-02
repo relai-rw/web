@@ -183,6 +183,9 @@ export interface ReconciliationReport {
 export interface PumpReconciliation {
   pumpId: string;
   pumpNumber: number;
+  /** A connector of an OCPP charger: its charger and connector number. Null otherwise; absent on older responses. */
+  chargerName?: string | null;
+  connectorId?: number | null;
   productType: ProductType;
   /** Legacy alias for productType. */
   fuelType: ProductType;

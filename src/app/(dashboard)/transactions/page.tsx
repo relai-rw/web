@@ -112,7 +112,7 @@ function TransactionsView() {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [stamp] = useState(() => ymd(Date.now()));
   const [nonce, setNonce] = useState(0);
-  const [pumps, setPumps] = useState<Array<{ id: string; pump_number: number; product_type: string }>>([]);
+  const [pumps, setPumps] = useState<Array<{ id: string; pump_number: number; product_type: string; charger_name: string | null; ocpp_connector_id: number | null }>>([]);
   const [attendants, setAttendants] = useState<Array<{ id: string; name: string }>>([]);
   const [open, setOpen] = useState<Sale | null>(null);
   const [flagging, setFlagging] = useState(false);
@@ -242,6 +242,8 @@ function TransactionsView() {
             id: String(r.id),
             pump_number: Number(r.pump_number),
             product_type: String(r.product_type ?? r.fuel_type),
+            charger_name: typeof r.charger_name === 'string' ? r.charger_name : null,
+            ocpp_connector_id: r.ocpp_connector_id == null ? null : Number(r.ocpp_connector_id),
           })),
         );
         setAttendants(
@@ -283,7 +285,7 @@ function TransactionsView() {
     const tax = saleTax(s);
     return {
       time: dateTime(s.timestamp),
-      pump: s.pumps ? pointLabel(s.pumps.pump_number, s.product_type) : '',
+      pump: s.pumps ? pointLabel(s.pumps.pump_number, s.product_type, s.pumps) : '',
       product: productName(s.product_type),
       quantity: formatMeter(s.quantity, s.unit),
       price: s.unit_price,
@@ -393,7 +395,7 @@ function TransactionsView() {
           className="w-full sm:w-34"
           options={[...pumps]
             .sort((a, b) => a.pump_number - b.pump_number)
-            .map((p) => ({ value: p.id, label: pointLabel(p.pump_number, p.product_type) }))}
+            .map((p) => ({ value: p.id, label: pointLabel(p.pump_number, p.product_type, p) }))}
         />
         <Select
           aria-label="Status"
@@ -560,7 +562,7 @@ function TransactionsView() {
                       <td className={cx(cell, 'text-14 whitespace-nowrap text-text')}>
                         {s.charging_session_id ? (
                           <span className="inline-flex items-center gap-2">
-                            {s.pumps ? pointLabel(s.pumps.pump_number, s.product_type) : '—'}
+                            {s.pumps ? pointLabel(s.pumps.pump_number, s.product_type, s.pumps) : '—'}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -579,7 +581,7 @@ function TransactionsView() {
                             </button>
                           </span>
                         ) : s.pumps ? (
-                          pointLabel(s.pumps.pump_number, s.product_type)
+                          pointLabel(s.pumps.pump_number, s.product_type, s.pumps)
                         ) : (
                           '—'
                         )}

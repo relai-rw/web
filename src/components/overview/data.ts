@@ -38,6 +38,9 @@ export interface ReconciliationSummary {
   items: Array<{
     pumpId: string;
     pumpNumber: number;
+    /** A connector of an OCPP charger: its charger and connector number. */
+    chargerName?: string | null;
+    connectorId?: number | null;
     productType: string;
     /** What the pump sells; absent on reports from before dual pumps. */
     productTypes?: string[];
@@ -66,6 +69,9 @@ export interface Dashboard {
 export interface LivePump {
   id: string;
   pump_number: number;
+  /** A connector of an OCPP charger: its charger's name and connector number. */
+  charger_name?: string | null;
+  ocpp_connector_id?: number | null;
   product_type: string;
   /** ["GASOLINE", "DIESEL"] for a dual pump; absent on older responses. */
   product_types?: string[];
@@ -89,7 +95,7 @@ export interface RecentSale {
   other_method?: string | null;
   sale_status: 'pending' | 'locked' | 'voided';
   users?: { name?: string | null } | null;
-  pumps?: { pump_number?: number; product_type?: string } | null;
+  pumps?: { pump_number?: number; product_type?: string; charger_name?: string | null; ocpp_connector_id?: number | null } | null;
 }
 
 export type Loaded<T> = { data: T | null; error: string | null; loading: boolean; updatedAt: number | null; reload: () => void };
