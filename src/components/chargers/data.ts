@@ -19,7 +19,7 @@ import type { Point } from '@/components/pumps/data';
 import { PAY } from '@/components/transactions/pay';
 import { ymd } from '@/lib/kigali';
 import { transactionsHref } from '@/lib/links';
-import { isEvProductType, productName } from '@/lib/product-types';
+import { isEvProductType, isSellableProduct, productName } from '@/lib/product-types';
 
 /*
  * Chargers that connect to Relai over OCPP 1.6J. One physical charger is one
@@ -38,6 +38,7 @@ export type OcppStatus =
   | 'Unavailable'
   | 'Faulted';
 
+/** EV charging; DC ultra is retired and only on old connectors. */
 export type ChargerProduct = 'EV_DC_FAST' | 'EV_DC_ULTRA';
 
 export interface ChargeConnector {
@@ -108,9 +109,14 @@ export interface OcppMessage {
   at: string;
 }
 
+/**
+ * A connector to create: a charger already set up here by hand (`pump_id`), or a
+ * new one. The API fills in what a new one leaves out: CCS, 120 kW, the next free
+ * number at the station, and EV charging.
+ */
 export type NewConnector =
   | { pump_id: string }
-  | { pump_number: number; product_type: ChargerProduct; connector_type: string; power_kw: number };
+  | { connector_type?: string; power_kw?: number; pump_number?: number; product_type?: 'EV_DC_FAST' };
 
 export interface NewChargePoint {
   station_id: string;
@@ -218,14 +224,19 @@ export function onlineOf(cp: Pick<ChargePoint, 'status' | 'connected'>): { word:
   return cp.connected ? { word: 'Online', dot: 'bg-success' } : { word: 'Offline', dot: 'bg-danger' };
 }
 
-/** "DC fast", "DC ultra". */
-export const chargerProductName = (type: string) => productName(type).replace(/^EV · /, '');
+/**
+ * "DC ultra" or "AC": what an old charger or connector sells when that is retired.
+ * Null for EV charging, which every charger sells now, so it goes without saying.
+ */
+export function retiredProductName(type: string): string | null {
+  return isSellableProduct(type) ? null : productName(type).replace(/^EV · /, '');
+}
 
-/** "Connector 1 · DC fast · 120 kW". */
+/** "Connector 1 · 120 kW", or "Connector 2 · DC ultra · 120 kW" on an old connector. */
 export function connectorLine(c: Pick<ChargeConnector, 'connector_id' | 'product_type' | 'power_kw'>): string {
   return [
     `Connector ${c.connector_id}`,
-    chargerProductName(c.product_type),
+    retiredProductName(c.product_type),
     c.power_kw ? `${c.power_kw.toLocaleString('en-US')} kW` : null,
   ]
     .filter(Boolean)
@@ -425,7 +436,13 @@ export const NAME_MAX = 60;
 export const MAX_CONNECTORS = 8;
 /** DC connectors only, as the API names them: Type 2 is AC. CCS is shown as CCS2. */
 export const DC_CONNECTOR_TYPES = ['CCS', 'CHADEMO', 'GBT', 'TESLA'] as const;
+/**
+ * A new connector's defaults, as the API's: the Winline 240 kW (YLNXD240K02) has
+ * two CCS2 connectors that charge at 120 kW each at the same time.
+ */
 export const DEFAULT_CONNECTOR_TYPE = 'CCS';
+export const DEFAULT_POWER_KW = 120;
+export const DEFAULT_CONNECTOR_COUNT = 2;
 
 /** Null when the charge point ID is usable; otherwise what to change. */
 export function checkIdentity(value: string): string | null {
@@ -435,13 +452,15 @@ export function checkIdentity(value: string): string | null {
   return 'Use 3 to 48 letters, numbers, dots, dashes or underscores, with no spaces.';
 }
 
+/**
+ * One connector in the form. A new one sells EV charging and takes the next free
+ * number at the station, so it asks only its connector type and power.
+ */
 export interface ConnectorDraft {
   /** Stable across adding and removing rows, for React keys and field ids. */
   key: number;
   mode: 'existing' | 'new';
   pumpId: string | null;
-  number: number | null;
-  product: ChargerProduct;
   connector: string;
   power: number | null;
 }
@@ -454,7 +473,6 @@ export interface ChargerDraft {
 
 export interface ConnectorProblems {
   pump?: string;
-  number?: string;
   power?: string;
 }
 
@@ -468,40 +486,17 @@ export interface ChargerProblems {
 /** Chargers at the station that can become a connector: set up by hand and not on a charger yet. */
 export const linkable = (points: Point[]) => points.filter((p) => isEvProductType(p.product_type) && !p.charge_point_id);
 
-/** The next number after every one in use at the station and in the form. */
-export function freeNumber(taken: number[], rows: ConnectorDraft[], exceptKey?: number): number {
-  const used = [
-    ...taken,
-    ...rows.filter((r) => r.mode === 'new' && r.key !== exceptKey && r.number).map((r) => r.number as number),
-  ];
-  return used.length ? Math.max(...used) + 1 : 1;
+export function newConnector(key: number, mode: ConnectorDraft['mode'] = 'new'): ConnectorDraft {
+  return { key, mode, pumpId: null, connector: DEFAULT_CONNECTOR_TYPE, power: DEFAULT_POWER_KW };
 }
 
-export function newConnector(key: number, number: number | null, mode: ConnectorDraft['mode'] = 'new'): ConnectorDraft {
-  return { key, mode, pumpId: null, number, product: 'EV_DC_FAST', connector: DEFAULT_CONNECTOR_TYPE, power: null };
-}
-
-/**
- * The form's first rows: two connectors, as a twin-gun charger has. A row is
- * one of the chargers already set up here while there are some to choose
- * from, and otherwise a new connector with the next free number.
- */
-export function firstConnectors(points: Point[], count = 2): ConnectorDraft[] {
-  const taken = points.map((p) => p.pump_number);
-  const spare = linkable(points).length;
-  const rows: ConnectorDraft[] = [];
-  for (let i = 0; i < count; i += 1) {
-    rows.push(i < spare ? newConnector(i, null, 'existing') : newConnector(i, freeNumber(taken, rows)));
-  }
-  return rows;
+/** The form's first rows: two new connectors, CCS2 at 120 kW, as the Winline 240 kW has. */
+export function firstConnectors(count = DEFAULT_CONNECTOR_COUNT): ConnectorDraft[] {
+  return Array.from({ length: count }, (_, i) => newConnector(i));
 }
 
 /** Checks the form and builds the request body, connector 1 first. */
-export function checkCharger(
-  stationId: string,
-  draft: ChargerDraft,
-  taken: number[],
-): { body: NewChargePoint | null; problems: ChargerProblems } {
+export function checkCharger(stationId: string, draft: ChargerDraft): { body: NewChargePoint | null; problems: ChargerProblems } {
   const problems: ChargerProblems = { connectors: draft.connectors.map(() => ({})) };
   const name = draft.name.trim();
   if (!name) problems.name = 'Give the charger a name, such as Charger 1.';
@@ -512,7 +507,6 @@ export function checkCharger(
     problems.form = `A charger has 1 to ${MAX_CONNECTORS} connectors.`;
   }
 
-  const numbers = draft.connectors.filter((c) => c.mode === 'new').map((c) => c.number);
   draft.connectors.forEach((c, i) => {
     const p = problems.connectors[i];
     if (c.mode === 'existing') {
@@ -522,9 +516,6 @@ export function checkCharger(
       }
       return;
     }
-    if (!c.number || c.number < 1 || !Number.isInteger(c.number)) p.number = 'Give it a whole number of 1 or more.';
-    else if (taken.includes(c.number)) p.number = `Number ${c.number} is already used at this station.`;
-    else if (numbers.filter((n) => n === c.number).length > 1) p.number = `Number ${c.number} is used twice in this form.`;
     if (!(c.power && c.power > 0)) p.power = 'Give the connector’s rated power in kW.';
     else if (c.power > 1000) p.power = 'Give a power of 1000 kW or less.';
   });
@@ -533,7 +524,7 @@ export function checkCharger(
     !problems.name &&
     !problems.identity &&
     !problems.form &&
-    problems.connectors.every((p) => !p.pump && !p.number && !p.power);
+    problems.connectors.every((p) => !p.pump && !p.power);
   if (!ok) return { body: null, problems };
   return {
     problems,
@@ -541,15 +532,10 @@ export function checkCharger(
       station_id: stationId,
       name,
       ocpp_identity: draft.identity.trim(),
+      // A new connector sends no number or product: the API gives it the next free
+      // number at the station, and it sells EV charging.
       connectors: draft.connectors.map((c) =>
-        c.mode === 'existing'
-          ? { pump_id: c.pumpId as string }
-          : {
-              pump_number: c.number as number,
-              product_type: c.product,
-              connector_type: c.connector,
-              power_kw: c.power as number,
-            },
+        c.mode === 'existing' ? { pump_id: c.pumpId as string } : { connector_type: c.connector, power_kw: c.power as number },
       ),
     },
   };

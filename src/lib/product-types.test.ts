@@ -6,8 +6,10 @@ import {
   productChoices,
   productCode,
   productList,
+  productLabel,
   productName,
   productSetFromKey,
+  productShortLabel,
   productSetKey,
   productSetName,
   pumpProductSetChoices,
@@ -16,7 +18,8 @@ import {
 
 describe('productList', () => {
   it('lists what a company sells as a sentence, in the usual order', () => {
-    expect(productList(['EV_DC_FAST', 'DIESEL', 'EV_AC', 'GASOLINE'])).toBe('Gasoline, diesel, EV AC, EV DC');
+    expect(productList(['EV_DC_FAST', 'DIESEL', 'GASOLINE'])).toBe('Gasoline, diesel, EV charging');
+    expect(productList(['EV_DC_FAST', 'DIESEL', 'EV_AC', 'GASOLINE'])).toBe('Gasoline, diesel, EV AC, EV charging');
     expect(productList(['EV_AC', 'DIESEL'])).toBe('Diesel, EV AC');
     expect(productList(['EV_DC_ULTRA'])).toBe('EV DC ultra');
     expect(productList([])).toBe('');
@@ -39,7 +42,7 @@ describe('what a pump sells', () => {
   it('names a set in one label', () => {
     expect(productSetName(['DIESEL', 'GASOLINE'])).toBe('Gasoline and diesel');
     expect(productSetName(['GASOLINE'])).toBe('Gasoline');
-    expect(productSetName(['EV_DC_FAST'])).toBe('EV · DC fast');
+    expect(productSetName(['EV_DC_FAST'])).toBe('EV charging');
     expect(productSetName(['EV_AC'])).toBe('EV · AC');
   });
 
@@ -51,31 +54,56 @@ describe('what a pump sells', () => {
 });
 
 describe('what can be set up now', () => {
-  it('offers the five pump sets, dual fuel first, and no AC charging', () => {
-    expect(PUMP_PRODUCT_SETS.map(productSetName)).toEqual(['Gasoline and diesel', 'Gasoline', 'Diesel', 'EV · DC fast', 'EV · DC ultra']);
-    expect(SELLABLE_PRODUCT_TYPES).not.toContain('EV_AC');
+  it('sells one EV product, EV charging, besides the two fuels', () => {
+    expect(SELLABLE_PRODUCT_TYPES).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST']);
+    expect(productName('EV_DC_FAST')).toBe('EV charging');
+    expect(productLabel('EV_DC_FAST')).toBe('EV charging');
+    expect(productShortLabel('EV_DC_FAST')).toBe('EV');
+    expect(productCode('EV_DC_FAST')).toBe('EV');
   });
 
-  it('keeps an AC charger’s own set when editing it, marked as no longer offered', () => {
-    expect(pumpProductSetChoices(['GASOLINE', 'DIESEL'])).toHaveLength(5);
-    const choices = pumpProductSetChoices(['EV_AC']);
-    expect(choices).toHaveLength(6);
-    expect(choices[5]).toEqual({ types: ['EV_AC'], sellable: false });
+  it('offers the four pump sets, dual fuel first, and no AC or DC ultra charging', () => {
+    expect(PUMP_PRODUCT_SETS.map(productSetName)).toEqual(['Gasoline and diesel', 'Gasoline', 'Diesel', 'EV charging']);
+    expect(SELLABLE_PRODUCT_TYPES).not.toContain('EV_AC');
+    expect(SELLABLE_PRODUCT_TYPES).not.toContain('EV_DC_ULTRA');
+  });
+
+  it('offers fuel only for a new pump or a fuel pump, since a charger is added with Connect a charger', () => {
+    const fuel = [{ types: ['GASOLINE', 'DIESEL'], sellable: true }, { types: ['GASOLINE'], sellable: true }, { types: ['DIESEL'], sellable: true }];
+    expect(pumpProductSetChoices()).toEqual(fuel);
+    expect(pumpProductSetChoices(['GASOLINE', 'DIESEL'])).toEqual(fuel);
+    expect(pumpProductSetChoices(['DIESEL'])).toEqual(fuel);
+  });
+
+  it('offers EV charging for a charger set up by hand, keeping an old AC or DC ultra set, marked as no longer offered', () => {
+    expect(pumpProductSetChoices(['EV_DC_FAST'])).toEqual([{ types: ['EV_DC_FAST'], sellable: true }]);
+    expect(pumpProductSetChoices(['EV_AC'])).toEqual([
+      { types: ['EV_DC_FAST'], sellable: true },
+      { types: ['EV_AC'], sellable: false },
+    ]);
+    expect(pumpProductSetChoices(['EV_DC_ULTRA'])).toEqual([
+      { types: ['EV_DC_FAST'], sellable: true },
+      { types: ['EV_DC_ULTRA'], sellable: false },
+    ]);
   });
 
   it('offers sold products in filters, plus an old one already chosen', () => {
-    expect(productChoices()).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA']);
-    expect(productChoices('DIESEL')).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA']);
-    expect(productChoices('EV_AC')).toEqual(['GASOLINE', 'DIESEL', 'EV_AC', 'EV_DC_FAST', 'EV_DC_ULTRA']);
+    expect(productChoices()).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST']);
+    expect(productChoices('DIESEL')).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST']);
+    expect(productChoices('EV_AC')).toEqual(['GASOLINE', 'DIESEL', 'EV_AC', 'EV_DC_FAST']);
+    expect(productChoices('EV_DC_ULTRA')).toEqual(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA']);
   });
 
-  it('still labels old AC sales as before', () => {
+  it('still labels old AC and DC ultra sales, as retired where there is room', () => {
     expect(productName('EV_AC')).toBe('EV · AC');
     expect(productCode('EV_AC')).toBe('EV AC');
+    expect(productName('EV_DC_ULTRA')).toBe('EV · DC ultra');
+    expect(productLabel('EV_DC_ULTRA')).toBe('EV · DC ultra (retired)');
+    expect(productShortLabel('EV_DC_ULTRA')).toBe('DC ultra');
   });
 
-  it('tags products with the design codes, the ultra charger spelled out', () => {
-    expect(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA'].map(productCode)).toEqual(['GAS', 'DSL', 'EV DC', 'EV ULTRA']);
+  it('tags products with the design codes, an old ultra charger spelled out', () => {
+    expect(['GASOLINE', 'DIESEL', 'EV_DC_FAST', 'EV_DC_ULTRA'].map(productCode)).toEqual(['GAS', 'DSL', 'EV', 'EV ULTRA']);
   });
 });
 

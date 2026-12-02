@@ -211,7 +211,7 @@ export const updateCard = (customerId: string, cardId: string, body: CardInput) 
 /** "20 RWF/L · gas, diesel": a customer's discount in a few words. */
 export function discountWords(discounts: Discount[]): string {
   if (!discounts.length) return 'No discount';
-  const short: Record<string, string> = { GASOLINE: 'gas', DIESEL: 'diesel', EV_AC: 'EV AC', EV_DC_FAST: 'EV DC', EV_DC_ULTRA: 'EV ultra' };
+  const short: Record<string, string> = { GASOLINE: 'gas', DIESEL: 'diesel', EV_AC: 'EV AC', EV_DC_FAST: 'EV', EV_DC_ULTRA: 'EV ultra' };
   const amounts = [...new Set(discounts.map((d) => d.amount_per_unit))];
   const unit = discounts.every((d) => d.product_type.startsWith('EV')) ? 'RWF/kWh' : 'RWF/L';
   if (amounts.length === 1) return `${amounts[0]} ${unit} · ${discounts.map((d) => short[d.product_type] ?? d.product_type).join(', ')}`;
