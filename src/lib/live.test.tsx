@@ -142,6 +142,29 @@ describe('LiveClient', () => {
     expect(sockets).toHaveLength(2);
   });
 
+  it('acts on the API saying it is closing, without waiting for a close frame the proxy drops', async () => {
+    const c = client();
+    const { s, heard } = liveOn(c);
+    s.say({ type: 'closing', code: 4401, reason: 'Token expired' });
+    expect(s.closedWith).toBe(1000);
+    expect(heard).toEqual(['subscribed', 'lost']);
+    expect(c.isLive('st-1')).toBe(false);
+    // Still the refused token: wait for a newer one.
+    await vi.advanceTimersByTimeAsync(LIVE_SIGNED_OUT_RETRY_MS);
+    expect(sockets).toHaveLength(1);
+  });
+
+  it('connects again soon after an expired token once there is a newer one', async () => {
+    const c = client();
+    const { s } = liveOn(c);
+    token = 'token-2';
+    s.say({ type: 'closing', code: 4401, reason: 'Token expired' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sockets).toHaveLength(2);
+    sockets[1].open();
+    expect(sockets[1].sent[0]).toEqual({ type: 'auth', token: 'token-2' });
+  });
+
   it('keeps the socket through a quick look at another tab, and closes it a minute after the tab is hidden', async () => {
     const c = client();
     const { s } = liveOn(c);

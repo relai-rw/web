@@ -38,7 +38,7 @@ export interface LiveDeps {
 const OPEN = 1;
 /** Waits between attempts to connect, the last repeated. */
 export const LIVE_RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const;
-/** After the API refused the token (or there is none), the next try. */
+/** After the API refused the token (or there is none), the next try with that same token. */
 export const LIVE_SIGNED_OUT_RETRY_MS = 60_000;
 /** How often the tab checks the socket is still there. */
 export const LIVE_PING_MS = 25_000;
@@ -49,7 +49,7 @@ export const LIVE_LINGER_MS = 10_000;
 /** A hidden tab keeps its socket this long, so a quick look at another tab does not drop it. */
 export const LIVE_HIDDEN_MS = 60_000;
 
-/** The API's close codes (see the API's LIVE_CLOSE) after which trying at once is pointless. */
+/** The API's close codes (see the API's LIVE_CLOSE) after which it refuses the same token again. */
 const SIGNED_OUT_CODES = new Set([4401, 4409]);
 
 /** "https://api.relai.rw/api" → "wss://api.relai.rw/api/live". */
@@ -78,6 +78,9 @@ export class LiveClient {
   private readonly statusListeners = new Set<() => void>();
   private attempt = 0;
   private lastHeard = 0;
+  /** The token the socket signed in with, and the last one the API refused. */
+  private socketToken: string | null = null;
+  private refusedToken: string | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private lingerTimer: ReturnType<typeof setTimeout> | undefined;
   private hiddenTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,7 +135,8 @@ export class LiveClient {
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
     const token = this.deps.token();
-    if (!token) return this.retry(LIVE_SIGNED_OUT_RETRY_MS);
+    // Signed out, or still the token the API refused: wait for a new one.
+    if (!token || token === this.refusedToken) return this.retry(LIVE_SIGNED_OUT_RETRY_MS);
 
     let socket: LiveSocket;
     try {
@@ -141,6 +145,7 @@ export class LiveClient {
       return this.retry();
     }
     this.socket = socket;
+    this.socketToken = token;
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.lastHeard = Date.now();
@@ -162,9 +167,9 @@ export class LiveClient {
 
   private onMessage(data: unknown): void {
     this.lastHeard = Date.now();
-    let message: { type?: unknown; stationId?: unknown } | null = null;
+    let message: { type?: unknown; stationId?: unknown; code?: unknown } | null = null;
     try {
-      message = JSON.parse(String(data)) as { type?: unknown; stationId?: unknown };
+      message = JSON.parse(String(data)) as { type?: unknown; stationId?: unknown; code?: unknown };
     } catch {
       return;
     }
@@ -172,7 +177,21 @@ export class LiveClient {
     switch (message?.type) {
       case 'ready':
         this.attempt = 0;
+        this.refusedToken = null;
         return;
+      case 'closing': {
+        // The API closes the socket next, but Render's proxy drops its close
+        // frame (the tab would only see the connection cut, much later), so the
+        // tab closes it and acts on the code now.
+        const socket = this.socket;
+        this.lost(typeof message?.code === 'number' ? message.code : 1006);
+        try {
+          socket?.close(1000, 'Closing');
+        } catch {
+          // Gone already.
+        }
+        return;
+      }
       case 'subscribed':
         if (stationId && this.watchers.has(stationId)) {
           this.subscribed.add(stationId);
@@ -210,9 +229,11 @@ export class LiveClient {
   }
 
   private lost(code: number): void {
+    // Refused (expired, say): the next try waits for a newer token, and goes at once with one.
+    if (SIGNED_OUT_CODES.has(code)) this.refusedToken = this.socketToken;
     this.forgetSocket();
     if (!this.watchers.size || !this.deps.visible()) return;
-    this.retry(SIGNED_OUT_CODES.has(code) ? LIVE_SIGNED_OUT_RETRY_MS : undefined);
+    this.retry();
   }
 
   private retry(ms?: number): void {
@@ -254,6 +275,7 @@ export class LiveClient {
 
   private forgetSocket(): void {
     this.socket = null;
+    this.socketToken = null;
     clearInterval(this.pingTimer);
     this.pingTimer = undefined;
     const were = [...this.subscribed];
