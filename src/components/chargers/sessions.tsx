@@ -9,6 +9,7 @@ import { Banner, Button, SidePanel, StatusChip, focusRing } from '@/components/u
 import { PanelError, PanelSkeleton } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
 import { cx } from '@/lib/cx';
+import { useLive } from '@/lib/live';
 import {
   REASON_MAX,
   SESSION_LIMIT,
@@ -37,6 +38,7 @@ import {
   sessionPollMs,
   sessionStatusOf,
   sessionViewPollMs,
+  OPEN_POLL_MS,
   sessionWhen,
   stopReasonText,
   takenByText,
@@ -152,14 +154,17 @@ const td = 'border-b border-border py-2.5 pr-3 align-top text-13 text-text last:
 
 /**
  * A charger's latest 50 sessions, newest first, each with who holds it or how
- * it ended. Refreshed every 5 seconds while one of its connectors has a charge
- * open, every 30 otherwise. A session opens in a panel of its own, where a
- * manager (`canManage`) can mark it not paid or void it.
+ * it ended. Refreshed the moment the API says the station's chargers changed,
+ * and every 30 seconds besides; without live updates, every 3 seconds while
+ * one of its connectors has a charge open, every 5 otherwise. A session opens
+ * in a panel of its own, where a manager (`canManage`) can mark it not paid or
+ * void it.
  */
 export function SessionsSection({ charger, canManage = false }: { charger: ChargePoint; canManage?: boolean }) {
   const [opened, setOpened] = useState<ChargingSession | null>(null);
-  const every = sessionPollMs([charger]);
-  const list = usePolled(`${charger.station_id}:${charger.id}`, () => getSessions(charger.station_id, charger.id), every);
+  const live = useLive(charger.station_id);
+  const every = sessionPollMs([charger], live.on);
+  const list = usePolled(`${charger.station_id}:${charger.id}`, () => getSessions(charger.station_id, charger.id), every, live.nudge);
   // The list's copy is the fresher one while the panel is open.
   const shown = opened ? (list.data?.find((s) => s.id === opened.id) ?? opened) : null;
 
@@ -169,7 +174,7 @@ export function SessionsSection({ charger, canManage = false }: { charger: Charg
         <h3 id="charger-sessions" className="m-0 text-15 font-semibold text-text">
           Sessions
         </h3>
-        <span className="text-12 text-text-muted">{`Latest ${SESSION_LIMIT} · Kigali time · refreshes every ${every / 1000} seconds`}</span>
+        <span className="text-12 text-text-muted">{`Latest ${SESSION_LIMIT} · Kigali time · ${live.on ? 'updates live' : `refreshes every ${every / 1000} seconds`}`}</span>
       </div>
       {list.error && !list.data ? (
         <PanelError message="Sessions could not be loaded." onRetry={list.reload} />
@@ -446,8 +451,8 @@ function CloseCharge({ s, onDone }: { s: ChargingSession; onDone: (next: Chargin
 /**
  * One session in full: when it started and stopped and why, the price, kWh
  * and RWF, who took the payment and how it ended, and a chart of its meter
- * readings. While it charges or waits for payment it refreshes every 5
- * seconds. A station manager or company admin (`canManage`) can mark it not
+ * readings. While it charges or waits for payment it updates live (every 3
+ * seconds while live updates are down). A station manager or company admin (`canManage`) can mark it not
  * paid or void it.
  *
  * Give it the list's row (`session`), shown at once while the full session
@@ -471,13 +476,17 @@ export function SessionPanel({
   onOpenSale?: (sale: SessionSale) => void;
 }) {
   const id = session?.id ?? sessionId ?? '';
-  // How often to refresh follows the status shown last: every 5 seconds while open, once otherwise.
+  // How often to refresh follows the status shown last: while open, every 30 seconds
+  // with live updates (they load it at once when its station changes), every 3 without; once otherwise.
   const [status, setStatus] = useState<string | null>(session?.status ?? null);
-  const detail = usePolled<SessionDetail>(id || null, () => getSession(id), status ? sessionViewPollMs(status) : null);
+  const [stationId, setStationId] = useState<string | null>(session?.station_id ?? null);
+  const live = useLive(stationId);
+  const detail = usePolled<SessionDetail>(id || null, () => getSession(id), status ? sessionViewPollMs(status, live.on) : null, live.nudge);
   // What the API answered to Void or Mark not paid, until the next load replaces it.
   const [after, setAfter] = useState<{ over: SessionDetail | null; session: ChargingSession; message: string } | null>(null);
   const s = after && after.over === detail.data ? after.session : (detail.data ?? session ?? null);
   if (s && s.status !== status) setStatus(s.status);
+  if (s?.station_id && s.station_id !== stationId) setStationId(s.station_id);
 
   if (!s) {
     return (
@@ -554,7 +563,7 @@ export function SessionPanel({
             <h3 id="session-chart" className="m-0 text-15 font-semibold text-text">
               Over time
             </h3>
-            {charging ? <span className="text-12 text-text-muted">Refreshes every 5 seconds</span> : null}
+            {charging ? <span className="text-12 text-text-muted">{live.on ? 'Updates live' : `Refreshes every ${OPEN_POLL_MS / 1000} seconds`}</span> : null}
           </div>
           {detail.error && !detail.data ? (
             <PanelError message="The meter readings could not be loaded." onRetry={detail.reload} />

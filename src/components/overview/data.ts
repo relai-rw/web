@@ -104,9 +104,10 @@ export type Loaded<T> = { data: T | null; error: string | null; loading: boolean
  * Fetches on mount and when the key changes, then every `everyMs` while the
  * tab is visible (null: once, for something that no longer changes). A failed
  * refresh keeps the last good data and reports the error alongside it, so a
- * blip does not blank the screen.
+ * blip does not blank the screen. Each new `nudge` (useLive's) fetches at
+ * once and starts the wait again, keeping what is shown meanwhile.
  */
-export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs: number | null): Loaded<T> {
+export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs: number | null, nudge = 0): Loaded<T> {
   const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean; updatedAt: number | null }>({
     data: null,
     error: null,
@@ -137,7 +138,7 @@ export function usePolled<T>(key: string | null, load: () => Promise<T>, everyMs
       live = false;
       window.clearInterval(timer);
     };
-  }, [key, everyMs, nonce]);
+  }, [key, everyMs, nonce, nudge]);
 
   // A new station starts empty rather than showing the last one's figures.
   const [lastKey, setLastKey] = useState(key);
