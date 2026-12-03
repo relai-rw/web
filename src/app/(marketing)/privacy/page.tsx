@@ -91,6 +91,14 @@ export default function PrivacyPage() {
         of our own.
       </p>
       <p>
+        A sale can also hold details of the station&rsquo;s customer: the phone number a MoMo
+        payment came from, a vehicle plate, and, for customers with an account, a card or a
+        voucher, the name, phone number, email address and plate the station keeps for them.
+        When a customer asks for a receipt, the attendant can send it to the email address or
+        WhatsApp number the customer gives. These are the station company&rsquo;s records too,
+        and we treat them the same way.
+      </p>
+      <p>
         The platform also keeps an audit log for each company: who changed a price, put a pump
         under maintenance, reviewed a reconciliation, invited or changed an account, and failed
         sign-in attempts (with the phone number or email partly hidden). It lets the company and
@@ -117,7 +125,15 @@ export default function PrivacyPage() {
         up to seven days. Signing out removes both.
       </p>
 
-      <h3>3.7 Emails we send</h3>
+      <h3>3.7 The camera</h3>
+      <p>
+        The attendant app uses the phone&rsquo;s camera only to read the QR code on a
+        customer&rsquo;s card or voucher. Nothing the camera sees is saved or sent; only the code
+        it reads is, to look up the card or voucher. The app asks before it first uses the camera,
+        and works without it: the code can be typed instead.
+      </p>
+
+      <h3>3.8 Emails we send</h3>
       <p>
         We send invitations to set a password, and password reset links, to administrators and
         managers. These are transactional; we do not send marketing email.
