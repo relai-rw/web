@@ -11,10 +11,13 @@
  * `style` attributes, which a nonce cannot cover, and a nonce in style-src would
  * make browsers ignore 'unsafe-inline' altogether. Injected CSS cannot run code.
  *
- * connect-src names the API origin, the one place the console sends data.
+ * connect-src names the API origin, the one place the console sends data,
+ * and its WebSocket origin for live updates (wss://, which not every browser
+ * matches to an https:// source).
  */
 export function buildCsp({ nonce, apiUrl, dev }: { nonce: string; apiUrl?: string; dev: boolean }): string {
   const api = apiOrigin(apiUrl);
+  const socket = api ? api.replace(/^http/, 'ws') : null;
   const directives = [
     "default-src 'self'",
     // React uses eval in development only, to rebuild server error stacks.
@@ -22,7 +25,7 @@ export function buildCsp({ nonce, apiUrl, dev }: { nonce: string; apiUrl?: strin
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    `connect-src 'self'${api ? ` ${api}` : ''}`,
+    `connect-src 'self'${api ? ` ${api} ${socket}` : ''}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

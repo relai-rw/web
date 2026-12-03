@@ -749,23 +749,36 @@ export function liveFigures(
 
 /* ------------------------------------------------------------- Polling */
 
-export const LIVE_POLL_MS = 5_000;
-export const IDLE_POLL_MS = 30_000;
+/*
+ * With live updates (useLive) the API says the moment a station's chargers
+ * change, so a poll only catches what they missed. Without them (the socket is
+ * down, or an API from before them), views poll often instead.
+ */
+/** Live updates working: a safety net. */
+export const SAFETY_POLL_MS = 30_000;
+/** No live updates, while a charge is open. */
+export const OPEN_POLL_MS = 3_000;
+/** No live updates, nothing open. */
+export const IDLE_POLL_MS = 5_000;
 
 /** Whether any connector of these chargers is charging or has a session waiting for payment. */
 export const hasOpenSession = (chargers: Array<Pick<ChargePoint, 'connectors'>>) =>
   chargers.some((cp) => cp.connectors.some((c) => isOpenSession(c.session)));
 
-/** How often to refresh the charger list: every 5 seconds while a charge is open, every 30 otherwise. */
-export const sessionPollMs = (chargers: Array<Pick<ChargePoint, 'connectors'>>) =>
-  hasOpenSession(chargers) ? LIVE_POLL_MS : IDLE_POLL_MS;
+/**
+ * How often to refresh the charger list: every 30 seconds with live updates;
+ * without them every 3 seconds while a charge is open, every 5 otherwise.
+ */
+export const sessionPollMs = (chargers: Array<Pick<ChargePoint, 'connectors'>>, live = false) =>
+  live ? SAFETY_POLL_MS : hasOpenSession(chargers) ? OPEN_POLL_MS : IDLE_POLL_MS;
 
 /**
- * How often to refresh an open session view: every 5 seconds while it charges
- * or waits for payment; once only after that, as a closed session no longer changes.
+ * How often to refresh an open session view while it charges or waits for
+ * payment: every 30 seconds with live updates, every 3 without. Once only
+ * after that, as a closed session no longer changes.
  */
-export const sessionViewPollMs = (status: string): number | null =>
-  status === 'charging' || status === 'awaiting_payment' ? LIVE_POLL_MS : null;
+export const sessionViewPollMs = (status: string, live = false): number | null =>
+  status === 'charging' || status === 'awaiting_payment' ? (live ? SAFETY_POLL_MS : OPEN_POLL_MS) : null;
 
 /* ------------------------------------------------------------- Session times */
 

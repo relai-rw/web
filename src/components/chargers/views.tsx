@@ -29,6 +29,7 @@ import {
 import { Banner, Button, RowMenu, SidePanel, StatusChip, TextField, Toggle, focusRing, type RowMenuItem } from '@/components/ui';
 import { PanelError, PanelSkeleton } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
+import { useLive } from '@/lib/live';
 import type { Point } from '@/components/pumps/data';
 import { cx } from '@/lib/cx';
 import { connectorShort, formatMeter, pointLabel } from '@/lib/product-types';
@@ -659,9 +660,14 @@ function MessageRow({ m, now }: { m: OcppMessage; now: number }) {
   );
 }
 
-/** The last 100 messages between the charger and Relai, newest first, refreshed every 5 seconds while open. */
-function MessageLog({ chargerId, now }: { chargerId: string; now: number }) {
-  const log = usePolled(chargerId, () => getMessages(chargerId, 100), 5_000);
+/**
+ * The last 100 messages between the charger and Relai, newest first: loaded
+ * again the moment the charger reports something that changes its figures,
+ * and every 5 seconds while open (heartbeats change nothing, so only the poll shows them).
+ */
+function MessageLog({ chargerId, stationId, now }: { chargerId: string; stationId: string; now: number }) {
+  const live = useLive(stationId);
+  const log = usePolled(chargerId, () => getMessages(chargerId, 100), 5_000, live.nudge);
   return (
     <section aria-labelledby="charger-log" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -1061,7 +1067,7 @@ export function ChargerPanel({
           </section>
         ) : null}
 
-        <MessageLog chargerId={charger.id} now={now} />
+        <MessageLog chargerId={charger.id} stationId={charger.station_id} now={now} />
 
         {canManage && active ? (
           <section aria-labelledby="charger-settings" className="flex flex-col gap-4 border-t border-border pt-5">
