@@ -27,3 +27,16 @@ if (!('ResizeObserver' in globalThis)) {
   }
   (globalThis as unknown as { ResizeObserver: typeof ResizeObserverStub }).ResizeObserver = ResizeObserverStub;
 }
+
+// No network in tests: a live-updates socket (src/lib/live.ts) never opens, so
+// views poll as they do while live updates are down. live.test.ts drives its own.
+class WebSocketStub {
+  readonly readyState = 0;
+  onopen = null;
+  onmessage = null;
+  onclose = null;
+  onerror = null;
+  send() {}
+  close() {}
+}
+(globalThis as unknown as { WebSocket: unknown }).WebSocket = WebSocketStub;

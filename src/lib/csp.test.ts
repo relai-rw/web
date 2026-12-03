@@ -16,8 +16,11 @@ describe('buildCsp', () => {
     expect(directive(buildCsp({ nonce: 'n', dev: true }), 'script-src')).toContain("'unsafe-eval'");
   });
 
-  it('sends data only to this origin and the API', () => {
-    expect(directive(csp, 'connect-src')).toBe("connect-src 'self' https://api.relai.rw");
+  it('sends data only to this origin and the API, and opens live updates only on the API', () => {
+    expect(directive(csp, 'connect-src')).toBe("connect-src 'self' https://api.relai.rw wss://api.relai.rw");
+    expect(directive(buildCsp({ nonce: 'n', apiUrl: 'http://localhost:3000', dev: true }), 'connect-src')).toBe(
+      "connect-src 'self' http://localhost:3000 ws://localhost:3000",
+    );
     expect(directive(buildCsp({ nonce: 'n', dev: false }), 'connect-src')).toBe("connect-src 'self'");
   });
 

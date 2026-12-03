@@ -206,19 +206,26 @@ describe('session words', () => {
 });
 
 describe('polling', () => {
-  it('refreshes every 5 seconds while a connector charges or waits for payment, every 30 otherwise', () => {
-    expect(sessionPollMs([charger([{}, {}])])).toBe(30_000);
-    expect(sessionPollMs([charger([{ session: session() }])])).toBe(5_000);
-    expect(sessionPollMs([charger([{}]), charger([{ session: finished() }])])).toBe(5_000);
-    expect(sessionPollMs([charger([{ session: finished({ status: 'paid' }) }])])).toBe(30_000);
-    expect(sessionPollMs([charger([{ session: undefined }])])).toBe(30_000);
-    expect(sessionPollMs([])).toBe(30_000);
+  it('without live updates, refreshes every 3 seconds while a connector charges or waits for payment, every 5 otherwise', () => {
+    expect(sessionPollMs([charger([{}, {}])])).toBe(5_000);
+    expect(sessionPollMs([charger([{ session: session() }])])).toBe(3_000);
+    expect(sessionPollMs([charger([{}]), charger([{ session: finished() }])])).toBe(3_000);
+    expect(sessionPollMs([charger([{ session: finished({ status: 'paid' }) }])])).toBe(5_000);
+    expect(sessionPollMs([charger([{ session: undefined }])])).toBe(5_000);
+    expect(sessionPollMs([])).toBe(5_000);
+  });
+
+  it('with live updates, refreshes every 30 seconds as a safety net', () => {
+    expect(sessionPollMs([charger([{ session: session() }])], true)).toBe(30_000);
+    expect(sessionPollMs([charger([{}, {}])], true)).toBe(30_000);
   });
 
   it('refreshes an open session view while it charges or waits for payment, and not after', () => {
-    expect(sessionViewPollMs('charging')).toBe(5_000);
-    expect(sessionViewPollMs('awaiting_payment')).toBe(5_000);
+    expect(sessionViewPollMs('charging')).toBe(3_000);
+    expect(sessionViewPollMs('awaiting_payment')).toBe(3_000);
+    expect(sessionViewPollMs('charging', true)).toBe(30_000);
     expect(sessionViewPollMs('paid')).toBeNull();
+    expect(sessionViewPollMs('paid', true)).toBeNull();
     expect(sessionViewPollMs('unpaid')).toBeNull();
     expect(sessionViewPollMs('void')).toBeNull();
   });
@@ -361,16 +368,16 @@ describe('a charger’s sessions', () => {
       params: { station_id: 's1', charge_point_id: 'cp1', status: 'all', limit: 50 },
       headers: { 'x-no-cache': '1' },
     });
-    expect(screen.getByText('Latest 50 · Kigali time · refreshes every 5 seconds')).toBeTruthy();
+    expect(screen.getByText('Latest 50 · Kigali time · refreshes every 3 seconds')).toBeTruthy();
     // The connectors in the panel show the charge too.
     expect(screen.getByText('Finished · collect RWF 10,530')).toBeTruthy();
   });
 
-  it('refreshes every 30 seconds while nothing is charging, and says when there are none', async () => {
+  it('without live updates, refreshes every 5 seconds while nothing is charging, and says when there are none', async () => {
     respond([]);
     panel(charger([{}, {}]));
     expect(await screen.findByText('No charging sessions yet. They show here once a car charges.')).toBeTruthy();
-    expect(screen.getByText('Latest 50 · Kigali time · refreshes every 30 seconds')).toBeTruthy();
+    expect(screen.getByText('Latest 50 · Kigali time · refreshes every 5 seconds')).toBeTruthy();
   });
 
   it('opens a session with its figures, a chart summary and a table of its readings', async () => {
@@ -404,13 +411,13 @@ describe('a charger’s sessions', () => {
 });
 
 describe('the session view', () => {
-  it('refreshes every 5 seconds while it charges', async () => {
+  it('without live updates, refreshes every 3 seconds while it charges', async () => {
     fakeClock();
     get.mockResolvedValue({ data: { ...session(), samples } });
     render(<SessionPanel session={session()} onClose={vi.fn()} />);
     await act(async () => {});
     expect(get).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Refreshes every 5 seconds')).toBeTruthy();
+    expect(screen.getByText('Refreshes every 3 seconds')).toBeTruthy();
     expect(screen.getByText('12.34 kWh so far in 42 minutes, since 10:00. Power is 48.2 kW now; it has peaked at 118.4 kW. The battery went from 22% to 25%.')).toBeTruthy();
     const facts = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent;
     expect(facts('Stopped')).toBe('Still charging');
@@ -420,11 +427,11 @@ describe('the session view', () => {
     expect(facts('Battery')).toBe('64%');
 
     await act(async () => {
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(3_000);
     });
     expect(get).toHaveBeenCalledTimes(2);
     await act(async () => {
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(3_000);
     });
     expect(get).toHaveBeenCalledTimes(3);
     expect(get).toHaveBeenLastCalledWith('/charging-sessions/ses1', { headers: { 'x-no-cache': '1' } });
