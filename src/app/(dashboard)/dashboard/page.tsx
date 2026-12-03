@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Segmented } from 'antd';
 import { Banknote, Fuel, MapPin, Receipt, Zap } from 'lucide-react';
 import ExportButton from '@/components/ExportButton';
+import { useLive } from '@/lib/live';
 import ActivityHeatmap from '@/components/metrics/ActivityHeatmap';
 import { Banner, KpiTile, PageHeader, Panel } from '@/components/ui';
 import { BarChart, type Bar } from '@/components/overview/BarChart';
@@ -63,7 +64,9 @@ export default function OverviewPage() {
 
   const today = usePolled(stationId, () => getToday(stationId!), 30_000);
   const dash = usePolled(stationId ? `${stationId}|${range}|${from}` : null, () => getDashboard(stationId!, from, new Date().toISOString()), 60_000);
-  const pumps = usePolled(stationId, () => getLivePumps(stationId!), 30_000);
+  // A charger's status shows here too, so it loads the moment the API says the chargers changed.
+  const live = useLive(stationId);
+  const pumps = usePolled(stationId, () => getLivePumps(stationId!), 30_000, live.nudge);
   const recent = usePolled(stationId, () => getRecentSales(stationId!), 10_000);
 
   const t = today.data;

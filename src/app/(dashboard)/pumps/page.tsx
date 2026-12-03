@@ -11,7 +11,8 @@ import { getPoints, type Point } from '@/components/pumps/data';
 import { getCurrent } from '@/components/prices/data';
 import { getIssues, openText } from '@/components/issues/data';
 import { pumpProducts } from '@/lib/product-types';
-import { byName, getChargePoints, groupConnectors, type ChargerGroup } from '@/components/chargers/data';
+import { IDLE_POLL_MS, SAFETY_POLL_MS, byName, getChargePoints, groupConnectors, type ChargerGroup } from '@/components/chargers/data';
+import { useLive } from '@/lib/live';
 import { AddChargerPanel, ChargerCard, ChargerPanel } from '@/components/chargers/views';
 import {
   AddPointModal,
@@ -38,8 +39,10 @@ export default function PumpsPage() {
 
   const router = useRouter();
   const points = usePolled(stationId, () => getPoints(stationId!), 30_000);
-  // Chargers connected over OCPP report every few seconds, so their status is polled faster.
-  const chargePoints = usePolled(stationId, () => getChargePoints(stationId!), 5_000);
+  // Chargers connected over OCPP change by the second: loaded again the moment the API says so,
+  // and every 30 seconds besides; every 5 while live updates are down.
+  const live = useLive(stationId);
+  const chargePoints = usePolled(stationId, () => getChargePoints(stationId!), live.on ? SAFETY_POLL_MS : IDLE_POLL_MS, live.nudge);
   // What attendants reported and nobody has resolved, so a broken pump is seen here too.
   const issues = usePolled(stationId, () => getIssues(stationId!, 'active', 50), 60_000);
   const reported = (issues.data?.data ?? []).filter((i) => i.stationId === stationId);
