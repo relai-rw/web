@@ -31,16 +31,33 @@ const prose = cx(
   '[&_td]:border-b [&_td]:border-border [&_td]:py-3 [&_td]:pr-4 [&_td]:align-top',
 );
 
-/** Shared frame for the legal documents: title, effective date, prose body. */
-export function LegalPage({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+/**
+ * Shared frame for the legal documents (title, effective date, prose body), and
+ * for the support page, which has its own overline and no effective date.
+ */
+export function LegalPage({
+  title,
+  summary,
+  children,
+  overline = 'Legal',
+  dated = true,
+}: {
+  title: string;
+  summary: string;
+  children: ReactNode;
+  overline?: string;
+  dated?: boolean;
+}) {
   return (
     <article className={cx(container, 'py-16 lg:py-24')}>
       <header className="flex max-w-180 flex-col gap-5 border-b border-border pb-10">
-        <Overline>Legal</Overline>
+        <Overline>{overline}</Overline>
         <h1 className="m-0 font-display text-48 leading-[1.05] font-normal tracking-n10 lg:text-56">{title}</h1>
-        <p className="m-0 text-14 text-text-muted">
-          Last updated {formatDate(BUSINESS.policiesUpdated)}. Operated by {BUSINESS.legalName}.
-        </p>
+        {dated ? (
+          <p className="m-0 text-14 text-text-muted">
+            Last updated {formatDate(BUSINESS.policiesUpdated)}. Operated by {BUSINESS.legalName}.
+          </p>
+        ) : null}
         <p className="m-0 text-18 leading-[1.55] text-text-secondary">{summary}</p>
       </header>
       <div className={prose}>{children}</div>
