@@ -14,7 +14,7 @@ const { default: SettingsPage } = await import('@/app/(dashboard)/settings/page'
 
 const kicukiro = { id: 's1', companyId: 'c1', name: 'Kicukiro', location: '', isActive: true, createdAt: '', updatedAt: '' };
 
-const respond = (momo: { momo_merchant_code: string | null; momo_merchant_name: string | null }) =>
+const respond = (momo: { momo_merchant_code: string | null; momo_merchant_name: string | null; momo_merchant_phone?: string | null }) =>
   get.mockImplementation(async (url: string) => {
     if (url === '/auth/me') return { data: { id: 'm1', name: 'Grace Ineza', email: 'grace@relai.rw', phone: null } };
     if (url === '/stations/s1') return { data: { id: 's1', name: 'Kicukiro', location: '', company_id: 'c1', created_at: '', ...momo } };
@@ -42,7 +42,7 @@ describe('MoMo payments on the Settings page', () => {
     expect(screen.getByText('Your account and this station’s payment settings')).toBeTruthy();
     const p = await panel();
     expect(p.getByText('Kicukiro')).toBeTruthy();
-    expect(p.getByText('The attendant app shows a QR with this code for MoMo payments on chargers.')).toBeTruthy();
+    expect(p.getByText(/the attendant app shows where to pay/)).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/stations/s1');
     const save = p.getByRole('button', { name: 'Save MoMo settings' });
     expect(save.hasAttribute('disabled')).toBe(true);
@@ -64,8 +64,34 @@ describe('MoMo payments on the Settings page', () => {
     const code = await p.findByDisplayValue('123456');
     await userEvent.clear(code);
     await userEvent.click(p.getByRole('button', { name: 'Save MoMo settings' }));
-    expect(patch).toHaveBeenCalledWith('/stations/s1', { momo_merchant_code: '', momo_merchant_name: 'Kicukiro Energy Ltd' });
-    expect(await p.findByText('The MoMo settings are saved. With no code, the app shows no QR.')).toBeTruthy();
+    expect(patch).toHaveBeenCalledWith('/stations/s1', { momo_merchant_code: '' });
+    expect(await p.findByText('The MoMo settings are saved. With no code or number, the app cannot show where to pay.')).toBeTruthy();
+  });
+
+  it('takes a MoMo number instead of a code, sent as +2507… and shown as people write it', async () => {
+    as('MANAGER');
+    respond({ momo_merchant_code: '123456', momo_merchant_name: 'Aline Uwase', momo_merchant_phone: null });
+    patch.mockResolvedValue({ data: {} });
+    render(<SettingsPage />);
+    const p = await panel();
+    await userEvent.clear(await p.findByDisplayValue('123456'));
+    await userEvent.type(p.getByLabelText('MoMo number'), '0788123456');
+    await userEvent.click(p.getByRole('button', { name: 'Save MoMo settings' }));
+    expect(patch).toHaveBeenCalledWith('/stations/s1', { momo_merchant_code: '', momo_merchant_phone: '+250788123456' });
+    expect(await p.findByText('The MoMo settings are saved. With no merchant code, the app shows the number and no QR.')).toBeTruthy();
+    expect((p.getByLabelText('MoMo number') as HTMLInputElement).value).toBe('078 812 3456');
+    expect(p.getByRole('button', { name: 'Save MoMo settings' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('shows a stored number, and does not count retyping it another way as a change', async () => {
+    as('MANAGER');
+    respond({ momo_merchant_code: null, momo_merchant_name: null, momo_merchant_phone: '+250788123456' });
+    render(<SettingsPage />);
+    const p = await panel();
+    const number = await p.findByDisplayValue('078 812 3456');
+    await userEvent.clear(number);
+    await userEvent.type(number, '+250788123456');
+    expect(p.getByRole('button', { name: 'Save MoMo settings' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('checks the code before sending, and shows the API’s refusal as it gives it', async () => {
