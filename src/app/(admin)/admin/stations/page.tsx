@@ -18,7 +18,7 @@ const PAGE = 20;
 /**
  * Stations: the platform's list across companies, or a company admin's own.
  * Not designed; restyled from the components. Create, rename, move address,
- * set the MoMo merchant code for chargers, delete.
+ * set where customers pay it by MoMo, delete.
  */
 export default function StationsPage() {
   return (
