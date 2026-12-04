@@ -8,7 +8,17 @@ import { useStationStore } from '@/store/station-store';
 import { Avatar, Banner, Button, PageHeader, Panel, TextField } from '@/components/ui';
 import { PanelError, PanelSkeleton } from '@/components/overview/panels';
 import { ROLE_LABEL } from '@/components/shell/nav';
-import { MOMO_QR_LINE, MomoFields, checkMomo, type MomoProblems, type StationRow } from '@/components/admin/StationModal';
+import {
+  MOMO_QR_LINE,
+  MomoFields,
+  checkMomo,
+  momoChanges,
+  momoHasProblems,
+  momoValuesOf,
+  type MomoProblems,
+  type MomoValues,
+  type StationRow,
+} from '@/components/admin/StationModal';
 import { formatRwandaPhone, isValidRwandaPhone, normalizeRwandaPhone } from '@/lib/phone';
 
 interface Profile {
@@ -24,7 +34,7 @@ type Notice = { tone: 'success' | 'danger'; text: string } | null;
 
 /**
  * Your own account: name, phone, password; and, for a station manager or
- * company admin, the MoMo merchant code of the station chosen in the sidebar.
+ * company admin, where customers pay the station chosen in the sidebar by MoMo.
  * Not designed; restyled from the components. Email is the sign-in address
  * and only an admin changes it.
  */
@@ -45,15 +55,16 @@ export default function SettingsPage() {
 }
 
 /**
- * The station's MoMo merchant code and name, which the attendant app shows as
- * a QR for MoMo payments on chargers. "" clears one.
+ * Where customers pay the station by MoMo: its merchant code, its MoMo number,
+ * or both, and the name MoMo shows. The attendant app shows them for every
+ * MoMo payment. "" clears one.
  */
 function MomoPanel({ station }: { station: { id: string; name: string } }) {
-  const [saved, setSaved] = useState<{ code: string; name: string } | null>(null);
+  type Saved = Pick<StationRow, 'momo_merchant_code' | 'momo_merchant_name' | 'momo_merchant_phone'>;
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
+  const [values, setValues] = useState<MomoValues>(() => momoValuesOf(null));
   const [problems, setProblems] = useState<MomoProblems>({});
   const [notice, setNotice] = useState<Notice>(null);
   const [saving, setSaving] = useState(false);
@@ -65,10 +76,13 @@ function MomoPanel({ station }: { station: { id: string; name: string } }) {
       .then((r) => {
         if (!live) return;
         const s = r.data as StationRow;
-        const values = { code: s.momo_merchant_code ?? '', name: s.momo_merchant_name ?? '' };
-        setSaved(values);
-        setCode(values.code);
-        setName(values.name);
+        const kept: Saved = {
+          momo_merchant_code: s.momo_merchant_code ?? null,
+          momo_merchant_name: s.momo_merchant_name ?? null,
+          momo_merchant_phone: s.momo_merchant_phone ?? null,
+        };
+        setSaved(kept);
+        setValues(momoValuesOf(kept));
         setLoadError(null);
       })
       .catch((err: Error) => live && setLoadError(err.message));
@@ -77,22 +91,33 @@ function MomoPanel({ station }: { station: { id: string; name: string } }) {
     };
   }, [station.id, nonce]);
 
-  const changed = saved !== null && (code.trim() !== saved.code || name.trim() !== saved.name);
+  const changes = saved ? momoChanges(saved, values) : {};
+  const changed = Object.keys(changes).length > 0;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const found = checkMomo(code, name);
+    const found = checkMomo(values);
     setProblems(found);
     setNotice(null);
-    if (found.code || found.name || !changed) return;
-    const next = { code: code.trim(), name: name.trim() };
+    if (momoHasProblems(found) || !changed || !saved) return;
     setSaving(true);
     try {
-      await api.patch(`/stations/${station.id}`, { momo_merchant_code: next.code, momo_merchant_name: next.name });
+      await api.patch(`/stations/${station.id}`, changes);
+      const next: Saved = {
+        momo_merchant_code: (changes.momo_merchant_code ?? saved.momo_merchant_code) || null,
+        momo_merchant_name: (changes.momo_merchant_name ?? saved.momo_merchant_name) || null,
+        momo_merchant_phone: (changes.momo_merchant_phone ?? saved.momo_merchant_phone) || null,
+      };
       setSaved(next);
-      setCode(next.code);
-      setName(next.name);
-      setNotice({ tone: 'success', text: next.code ? 'The MoMo settings are saved.' : 'The MoMo settings are saved. With no code, the app shows no QR.' });
+      setValues(momoValuesOf(next));
+      setNotice({
+        tone: 'success',
+        text: next.momo_merchant_code
+          ? 'The MoMo settings are saved.'
+          : next.momo_merchant_phone
+            ? 'The MoMo settings are saved. With no merchant code, the app shows the number and no QR.'
+            : 'The MoMo settings are saved. With no code or number, the app cannot show where to pay.',
+      });
     } catch (err) {
       setNotice({ tone: 'danger', text: err instanceof Error ? err.message : 'The MoMo settings could not be saved.' });
     } finally {
@@ -105,12 +130,12 @@ function MomoPanel({ station }: { station: { id: string; name: string } }) {
       {loadError && !saved ? (
         <PanelError message="The station’s MoMo settings could not be loaded." onRetry={() => setNonce((n) => n + 1)} />
       ) : !saved ? (
-        <PanelSkeleton rows={2} />
+        <PanelSkeleton rows={3} />
       ) : (
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           <p className="m-0 text-13 text-text-secondary">{MOMO_QR_LINE}</p>
           {notice ? <Banner tone={notice.tone} title={notice.text} /> : null}
-          <MomoFields code={code} name={name} problems={problems} onCode={setCode} onName={setName} />
+          <MomoFields values={values} problems={problems} onChange={setValues} />
           <div>
             <Button kind="primary" htmlType="submit" icon={Save} loading={saving} disabled={!changed}>
               Save MoMo settings
