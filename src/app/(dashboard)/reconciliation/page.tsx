@@ -7,7 +7,6 @@ import dayjs from 'dayjs';
 import { CalendarDays, CheckCheck, ChevronDown, Fuel, Gauge, Receipt, RefreshCw, TriangleAlert } from 'lucide-react';
 import ExportButton from '@/components/ExportButton';
 import { Banner, Button, KpiTile, PageHeader, Panel } from '@/components/ui';
-import { focusRing } from '@/components/ui/focus';
 import { PanelError, PanelSkeleton, num } from '@/components/overview/panels';
 import {
   AttendantTable,
@@ -33,24 +32,10 @@ import { formatMeter, pointLabel, productSetName, pumpProducts } from '@/lib/pro
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
 import { fullDate } from '@/lib/dates';
+import { lastRun, todayKigali, whenFull, yesterdayKigali } from '@/components/reconciliation/days';
 
 const isDay = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
-/** Reports are per UTC day, as the nightly job builds them. */
-const yesterdayUtc = () => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 const longDate = (d: string) => fullDate(new Date(`${d}T12:00:00Z`), 'UTC');
-const at = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }).format(
-    new Date(iso),
-  );
-const whenFull = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Africa/Kigali',
-  }).format(new Date(iso));
 
 export default function ReconciliationPage() {
   return (
@@ -86,8 +71,8 @@ function ReconciliationView() {
   useEffect(() => {
     if (!stationId || date) return;
     latestReportDate(stationId)
-      .then((d) => setDate(d ?? yesterdayUtc()))
-      .catch(() => setDate(yesterdayUtc()));
+      .then((d) => setDate(d ?? yesterdayKigali()))
+      .catch(() => setDate(yesterdayKigali()));
   }, [stationId, date]);
 
   const reportKey = stationId && date ? `${stationId}|${date}|${nonce}` : null;
@@ -183,27 +168,13 @@ function ReconciliationView() {
     );
   }
 
+  // Today's report is the day so far; the run at midnight closes it.
+  const today = date === todayKigali();
   const description = (
     <>
       {currentStation?.name} · {date ? longDate(date) : '…'}
-      {report?.generatedAt ? ` · generated at ${at(report.generatedAt)}` : ''}
-      {report && canDecide ? (
-        <>
-          {' · '}
-          <button
-            type="button"
-            onClick={() => run('generate')}
-            disabled={busy !== null}
-            className={cx(
-              'inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-14 font-medium text-link hover:underline disabled:opacity-50',
-              focusRing,
-            )}
-          >
-            <RefreshCw size={13} aria-hidden className={busy === 'generate' ? 'animate-spin' : undefined} />
-            Recalculate
-          </button>
-        </>
-      ) : null}
+      {today ? ', so far' : ''}
+      {report?.generatedAt ? ` · Last run ${lastRun(report.generatedAt)}` : ''}
     </>
   );
 
@@ -241,6 +212,11 @@ function ReconciliationView() {
                 { header: 'Decision', key: 'decision' },
               ]}
             />
+            {canDecide ? (
+              <Button icon={RefreshCw} onClick={() => run('generate')} loading={busy === 'generate'} disabled={!date || busy === 'review'}>
+                Reconcile now
+              </Button>
+            ) : null}
             {canDecide && report && !report.reviewedAt ? (
               <Button kind="primary" icon={CheckCheck} onClick={confirmReview} loading={busy === 'review'}>
                 Mark day reviewed
@@ -268,19 +244,13 @@ function ReconciliationView() {
         <PanelSkeleton rows={6} />
       ) : !report ? (
         <Panel title="No report for this day yet">
-          <div className="flex flex-col items-start gap-4">
-            <p className="m-0 text-14 text-text-secondary">
-              Reports are built each night for every station that sold anything.{' '}
-              {canDecide
-                ? 'You can build this one now.'
-                : "The station's manager or a company admin can build this one now."}
-            </p>
-            {canDecide ? (
-              <Button kind="primary" icon={RefreshCw} onClick={() => run('generate')} loading={busy === 'generate'}>
-                Generate report
-              </Button>
-            ) : null}
-          </div>
+          <p className="m-0 text-14 text-text-secondary">
+            Reports are built at midnight for the day that ended, and at midday for the day so far, for every station
+            that sold anything.{' '}
+            {canDecide
+              ? 'Reconcile now builds this one.'
+              : "The station's manager or a company admin can build this one now."}
+          </p>
         </Panel>
       ) : (
         <>
@@ -376,7 +346,8 @@ function ReconciliationView() {
       {date ? <ChargingSection stationId={stationId} date={date} canManage={canDecide} /> : null}
       {report ? (
         <p className="m-0 text-12 text-text-muted">
-          Amounts are in RWF. A report day runs from 02:00 to 02:00 Kigali time, as the nightly report counts it.
+          Amounts are in RWF. A report day runs from midnight to midnight Kigali time. Reports are built at midnight for
+          the day that ended and at midday for the day so far; Reconcile now builds one at any time.
         </p>
       ) : null}
     </>
