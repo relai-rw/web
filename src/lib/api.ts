@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
-import { clearStoredSession, readStoredToken } from './stored-session';
+import { clearStoredSession, readStoredRefreshToken, readStoredToken, replaceStoredTokens } from './stored-session';
 
 // Trailing slashes are stripped: the value is set by hand in the Vercel
 // dashboard, and a stray "/" would otherwise produce "host//api/..." below,
@@ -93,22 +93,91 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+/* ------------------------------------------------------------------------- */
+/* Keeping the session                                                         */
+/*                                                                            */
+/* The API's access tokens last an hour. When a request comes back 401, the   */
+/* tab trades its refresh token for a new pair once and sends the request     */
+/* again; only when the API refuses the refresh token is the session over. A  */
+/* refresh token works once, so one renewal runs at a time, and the other     */
+/* tabs of the session are told the new pair: a tab without "Keep me signed   */
+/* in" keeps its own copy, and a spent one would end the session everywhere.  */
+/* ------------------------------------------------------------------------- */
+
+type Sent = InternalAxiosRequestConfig & { _renewed?: boolean };
+
+const isAuthRequest = (url?: string) => ['/auth/login', '/auth/refresh'].some((path) => (url ?? '').includes(path));
+const bearer = (config?: InternalAxiosRequestConfig) => String(config?.headers?.Authorization ?? '').replace(/^Bearer /, '') || null;
+
+const toError = (error: AxiosError<{ message?: string }>) =>
+  Object.assign(new Error(error.response?.data?.message || error.message || 'An unexpected error occurred'), {
+    status: error.response?.status,
+  });
+
+const sessionChannel =
+  typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('relai-session') : null;
+sessionChannel?.addEventListener('message', (event: MessageEvent) => {
+  const { spent, token, refreshToken } = (event.data ?? {}) as { spent?: string; token?: string; refreshToken?: string };
+  // Only a tab still holding the refresh token another tab spent takes the new pair.
+  if (spent && token && refreshToken && readStoredRefreshToken() === spent) replaceStoredTokens(token, refreshToken);
+});
+
+let renewing: Promise<string | null> | null = null;
+
+/**
+ * A new access token for this tab's session, or null when there is no refresh
+ * token or the API refused it: the session is over. Throws when the API could
+ * not be asked, which ends nothing.
+ */
+export function renewSession(): Promise<string | null> {
+  renewing ??= (async () => {
+    const spent = readStoredRefreshToken();
+    if (!spent) return null;
+    let pair: { access_token?: string; refresh_token?: string };
+    try {
+      pair = (await api.post('/auth/refresh', { refresh_token: spent })).data ?? {};
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 400 || status === 401) return null;
+      throw err;
+    }
+    if (!pair.access_token || !pair.refresh_token) return null;
+    // Signed out while it was asked: nothing to renew.
+    if (!replaceStoredTokens(pair.access_token, pair.refresh_token)) return null;
+    sessionChannel?.postMessage({ spent, token: pair.access_token, refreshToken: pair.refresh_token });
+    return pair.access_token;
+  })().finally(() => {
+    renewing = null;
+  });
+  return renewing;
+}
+
+function signOut() {
+  clearApiCache();
+  clearStoredSession();
+  window.location.href = '/login';
+}
+
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<{ message?: string }>) => {
-    const isLoginRequest = error.config?.url?.includes('/auth/login');
-    if (error.response?.status === 401 && !isLoginRequest) {
-      if (typeof window !== 'undefined') {
-        clearApiCache();
-        clearStoredSession();
-        window.location.href = '/login';
+  async (error: AxiosError<{ message?: string }>) => {
+    const config = error.config as Sent | undefined;
+    if (error.response?.status === 401 && !isAuthRequest(config?.url) && typeof window !== 'undefined') {
+      if (config && !config._renewed) {
+        config._renewed = true;
+        try {
+          // Already renewed, by another request or tab: send it again with the new token.
+          const stored = readStoredToken();
+          const token = stored && stored !== bearer(config) ? stored : await renewSession();
+          if (token) return api.request(config);
+        } catch {
+          // The API could not be asked: this request fails, and the session stays.
+          return Promise.reject(toError(error));
+        }
       }
+      signOut();
     }
-    const message =
-      error.response?.data?.message ||
-      error.message ||
-      'An unexpected error occurred';
-    return Promise.reject(new Error(message));
+    return Promise.reject(toError(error));
   }
 );
 

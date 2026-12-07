@@ -156,6 +156,14 @@ describe('Banner', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+  it('closes with its cross only when the page lets it', async () => {
+    const onDismiss = vi.fn();
+    const { rerender } = render(<Banner tone="info" title="3 open reports from attendants" />);
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    rerender(<Banner tone="info" title="3 open reports from attendants" onDismiss={onDismiss} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('NavItem, Panel, PageHeader and KpiTile', () => {

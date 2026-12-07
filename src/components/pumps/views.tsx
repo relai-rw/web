@@ -215,20 +215,28 @@ export function PointCard({
   );
 }
 
+/** A closed maintenance banner stays closed until the point is taken out of service again. */
+export const maintenanceKey = (p: Point) => `maintenance:${p.id}:${p.maintenance?.startedAt ?? ''}`;
+
 /** One banner per point out of service: since when, who, why, and what it means for tonight. */
 export function MaintenanceBanners({
   points,
   now,
   onLog,
   labelFor,
+  isDismissed,
+  onDismiss,
 }: {
   points: Point[];
   now: number;
   onLog: () => void;
   /** A name other than "Charger 7": a connector of a connected charger is "Charger 1 · connector 2". */
   labelFor?: (p: Point) => string | null;
+  /** Banners closed by key (see maintenanceKey); without onDismiss they cannot be closed. */
+  isDismissed?: (key: string) => boolean;
+  onDismiss?: (key: string) => void;
 }) {
-  const out = points.filter((p) => p.maintenance);
+  const out = points.filter((p) => p.maintenance && !isDismissed?.(maintenanceKey(p)));
   return (
     <>
       {out.map((p) => (
@@ -238,6 +246,7 @@ export function MaintenanceBanners({
           icon={Wrench}
           title={`${labelFor?.(p) ?? pointLabel(p.pump_number, p.product_type, p)} has been offline since ${sinceLabel(p.maintenance!.startedAt, now)}`}
           action={{ label: 'View maintenance log', onClick: onLog }}
+          onDismiss={onDismiss ? () => onDismiss(maintenanceKey(p)) : undefined}
         >
           {`Taken out for maintenance${p.maintenance!.startedBy ? ` by ${p.maintenance!.startedBy}` : ''}: ${p.maintenance!.reason}. It shows as Offline in reconciliation until it is back in service.`}
         </Banner>
