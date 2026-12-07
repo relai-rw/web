@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CircleCheck, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { CircleCheck, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { cx } from '@/lib/cx';
 import { focusRing } from './focus';
 
@@ -19,15 +19,18 @@ export interface BannerProps {
   /** Replaces the tone's icon, for example CloudOff for an unsynced sale. */
   icon?: LucideIcon;
   action?: { label: string; onClick: () => void };
+  /** Shows a cross that closes the banner; the page decides how long it stays closed. */
+  onDismiss?: () => void;
   className?: string;
 }
 
 /**
  * Reports system state. Danger is announced at once (role="alert"); the rest
  * politely (role="status"). The icon and the action sit on the title's line, and
- * the action is underlined, as the design draws them.
+ * the action is underlined, as the design draws them. A banner the page lets
+ * people close ends with a cross.
  */
-export function Banner({ tone, title, children, icon, action, className }: BannerProps) {
+export function Banner({ tone, title, children, icon, action, onDismiss, className }: BannerProps) {
   const t = TONE[tone];
   const Icon = icon ?? t.icon;
   return (
@@ -51,6 +54,21 @@ export function Banner({ tone, title, children, icon, action, className }: Banne
           )}
         >
           {action.label}
+        </button>
+      ) : null}
+      {onDismiss ? (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Close"
+          title="Close"
+          className={cx(
+            '-my-0.5 -mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-badge border-0 bg-transparent p-0 opacity-80 hover:opacity-100',
+            t.text,
+            focusRing,
+          )}
+        >
+          <X size={16} aria-hidden />
         </button>
       ) : null}
     </div>

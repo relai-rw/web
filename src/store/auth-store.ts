@@ -66,7 +66,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ loading: true });
     try {
       const response = await api.post('/auth/login', { email, password });
-      const { user: raw, session } = response.data as { user: Record<string, unknown>; session?: { access_token: string } };
+      const { user: raw, session } = response.data as {
+        user: Record<string, unknown>;
+        session?: { access_token: string; refresh_token?: string };
+      };
       const token = session?.access_token;
       if (!token) throw new Error('No token in response');
       const roleMap: Record<string, AuthUser['role']> = {
@@ -94,7 +97,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       clearApiCache();
-      storeSession(token, JSON.stringify(user), remember);
+      storeSession(token, JSON.stringify(user), remember, session?.refresh_token);
       set({ user, token, loading: false, initialized: true });
       return user;
     } catch (error) {
