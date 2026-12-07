@@ -29,6 +29,9 @@ import {
   kwText,
   kwhText,
   liveFigures,
+  startedFromText,
+  voltText,
+  ampText,
   markUnpaid,
   paymentFacts,
   pricePerKwh,
@@ -554,6 +557,9 @@ export function SessionPanel({
           </Fact>
           {charging ? <Fact label="Power now">{s.power_kw === null ? 'No reading yet' : kwText(s.power_kw)}</Fact> : null}
           {s.soc_percent !== null ? <Fact label="Battery">{`${Math.round(s.soc_percent)}%`}</Fact> : null}
+          {charging && s.voltage_v != null ? <Fact label="Voltage now">{voltText(s.voltage_v)}</Fact> : null}
+          {charging && s.current_a != null ? <Fact label="Current now">{ampText(s.current_a)}</Fact> : null}
+          <Fact label="Started from">{startedFromText(s)}</Fact>
         </dl>
 
         <PaymentSection s={s} onOpenSale={onOpenSale} />
@@ -588,7 +594,7 @@ const MARGIN = { top: 8, right: 8, bottom: 8, left: 0 };
 const AXIS_WIDTH = 44;
 const number = (v: number) => v.toLocaleString('en-US');
 
-/** The reading under the pointer: its time, the energy so far, the power and the battery. */
+/** The reading under the pointer: its time, the energy so far, the power, the battery, voltage and current. */
 function ReadingTip({ active, payload }: TooltipContentProps) {
   const p = payload?.[0]?.payload as ChartPoint | undefined;
   if (!active || !p) return null;
@@ -598,6 +604,8 @@ function ReadingTip({ active, payload }: TooltipContentProps) {
       {p.kwh !== null ? <span>{`Energy ${kwhText(p.kwh)}`}</span> : null}
       {p.kw !== null ? <span>{`Power ${kwText(p.kw)}`}</span> : null}
       {p.soc !== null ? <span>{`Battery ${Math.round(p.soc)}%`}</span> : null}
+      {p.volts !== null ? <span>{`Voltage ${voltText(p.volts)}`}</span> : null}
+      {p.amps !== null ? <span>{`Current ${ampText(p.amps)}`}</span> : null}
     </div>
   );
 }
@@ -621,6 +629,8 @@ export function SessionChart({ points, summary }: { points: ChartPoint[]; summar
   const table = thinRows(points);
   const thinned = table.length < points.length;
   const hasSoc = points.some((p) => p.soc !== null);
+  const hasVolts = points.some((p) => p.volts !== null);
+  const hasAmps = points.some((p) => p.amps !== null);
   const domain: [number, number] = points.length ? [points[0].at, points[points.length - 1].at] : [0, 1];
   const xAxis = { dataKey: 'at', type: 'number' as const, scale: 'time' as const, domain, allowDataOverflow: true };
   const yAxis = { width: AXIS_WIDTH, tick: TICK, tickLine: false, axisLine: false, tickFormatter: number };
@@ -691,6 +701,8 @@ export function SessionChart({ points, summary }: { points: ChartPoint[]; summar
                 <th scope="col">Energy so far</th>
                 <th scope="col">Power</th>
                 {hasSoc ? <th scope="col">Battery</th> : null}
+                {hasVolts ? <th scope="col">Voltage</th> : null}
+                {hasAmps ? <th scope="col">Current</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -700,6 +712,8 @@ export function SessionChart({ points, summary }: { points: ChartPoint[]; summar
                   <td>{p.kwh === null ? 'No reading' : kwhText(p.kwh)}</td>
                   <td>{p.kw === null ? 'No reading' : kwText(p.kw)}</td>
                   {hasSoc ? <td>{p.soc === null ? 'No reading' : `${Math.round(p.soc)}%`}</td> : null}
+                  {hasVolts ? <td>{p.volts === null ? 'No reading' : voltText(p.volts)}</td> : null}
+                  {hasAmps ? <td>{p.amps === null ? 'No reading' : ampText(p.amps)}</td> : null}
                 </tr>
               ))}
             </tbody>
