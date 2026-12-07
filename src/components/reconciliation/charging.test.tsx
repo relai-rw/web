@@ -159,11 +159,11 @@ describe('the charging section on the reconciliation page', () => {
     expect(await screen.findByText('Charges waiting for payment')).toBeTruthy();
     expect(await screen.findByText('No charge from this day was marked not paid.')).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/charging-sessions', {
-      params: { station_id: 's1', status: 'awaiting_payment', from: '2026-11-30T02:00:00+02:00', to: '2026-12-01T02:00:00+02:00', limit: 200 },
+      params: { station_id: 's1', status: 'awaiting_payment', from: '2026-11-30T00:00:00+02:00', to: '2026-12-01T00:00:00+02:00', limit: 200 },
       headers: { 'x-no-cache': '1' },
     });
     expect(get).toHaveBeenCalledWith('/charging-sessions', {
-      params: { station_id: 's1', status: 'unpaid', from: '2026-11-30T02:00:00+02:00', to: '2026-12-01T02:00:00+02:00', limit: 200 },
+      params: { station_id: 's1', status: 'unpaid', from: '2026-11-30T00:00:00+02:00', to: '2026-12-01T00:00:00+02:00', limit: 200 },
       headers: { 'x-no-cache': '1' },
     });
     await userEvent.click(await screen.findByRole('button', { name: /^Open the session on Charger 1 · connector 1/ }));
@@ -172,10 +172,10 @@ describe('the charging section on the reconciliation page', () => {
     expect(await screen.findByRole('region', { name: 'Close without payment' })).toBeTruthy();
   });
 
-  it('counts charges by the report day, 02:00 to 02:00 Kigali time, like the pump report', async () => {
-    // 01:30 on 30 Nov belongs to the report day of the 29th; 01:30 on 1 Dec to the 30th.
-    const before = charge({ id: 'before', started_at: '2026-11-29T23:30:00Z', stopped_at: '2026-11-29T23:50:00Z' });
-    const lateNight = charge({ id: 'late', started_at: '2026-11-30T23:30:00Z', stopped_at: '2026-11-30T23:55:00Z' });
+  it('counts charges by the report day, midnight to midnight Kigali time, like the pump report', async () => {
+    // 23:30 on 29 Nov in Kigali belongs to the 29th; 23:30 on 30 Nov to the 30th.
+    const before = charge({ id: 'before', started_at: '2026-11-29T21:30:00Z', stopped_at: '2026-11-29T21:50:00Z' });
+    const lateNight = charge({ id: 'late', started_at: '2026-11-30T21:30:00Z', stopped_at: '2026-11-30T21:55:00Z' });
     // The API filters started_at >= from and < to; this stands in for it.
     get.mockImplementation(async (url: string, config?: { params?: { status?: string; from: string; to: string } }) => {
       if (url === '/charge-points') return { data: [{ id: 'cp1', station_id: 's1', connectors: [] }] };
@@ -184,10 +184,10 @@ describe('the charging section on the reconciliation page', () => {
       return { data: { data: p.status === 'awaiting_payment' ? [before, lateNight].filter(inside) : [] } };
     });
     render(<ChargingSection stationId="s1" date="2026-11-30" canManage={false} />);
-    expect(await screen.findByRole('button', { name: 'Open the session on Charger 1 · connector 1, started 1 Dec, 01:30' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Open the session on Charger 1 · connector 1, started 30 Nov, 01:30' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Open the session on Charger 1 · connector 1, started 30 Nov, 23:30' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open the session on Charger 1 · connector 1, started 29 Nov, 23:30' })).toBeNull();
     expect(get).toHaveBeenCalledWith('/charging-sessions', {
-      params: { station_id: 's1', status: 'awaiting_payment', from: '2026-11-30T02:00:00+02:00', to: '2026-12-01T02:00:00+02:00', limit: 200 },
+      params: { station_id: 's1', status: 'awaiting_payment', from: '2026-11-30T00:00:00+02:00', to: '2026-12-01T00:00:00+02:00', limit: 200 },
       headers: { 'x-no-cache': '1' },
     });
   });
