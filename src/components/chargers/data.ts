@@ -1048,14 +1048,14 @@ export const DAY_SESSION_LIMIT = 200;
 
 /**
  * A report day for the API's `from`/`to`, which filter on when the charge
- * started (from, up to but not including to): 02:00 to 02:00 Kigali time,
+ * started (from, up to but not including to): midnight to midnight Kigali time,
  * the day the reconciliation report counts, so the charging lists on that
  * page cover the same hours as the pump report. The "+" is sent encoded
  * (%2B), as the API client encodes every query value.
  */
 export function dayRange(day: string): { from: string; to: string } {
   const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  return { from: `${day}T02:00:00+02:00`, to: `${next}T02:00:00+02:00` };
+  return { from: `${day}T00:00:00+02:00`, to: `${next}T00:00:00+02:00` };
 }
 
 /** One day's charges at a station that are waiting for payment, or were not paid. Newest first. */
@@ -1157,7 +1157,7 @@ const NO_ENERGY: EnergyFigures = {
 
 /**
  * The report day's kWh delivered by the station's chargers against kWh sold,
- * per connector: 02:00 to 02:00 Kigali time, the day reconciliation counts.
+ * per connector: midnight to midnight Kigali time, the day reconciliation counts.
  */
 export const getEnergyCheck = (stationId: string, date: string) =>
   api.get('/charging-sessions/energy-check', { params: { station_id: stationId, date }, ...FRESH }).then((r) => {
