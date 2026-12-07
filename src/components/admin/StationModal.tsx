@@ -82,7 +82,7 @@ export function momoChanges(station: MomoStation, { code, phone, name }: MomoVal
 
 /** What the MoMo fields are for, said wherever they are set. */
 export const MOMO_QR_LINE =
-  'When a customer pays by MoMo, at a pump or a charger, the attendant app shows where to pay. Give a merchant code, a MoMo number, or both; the code also shows as a QR to scan.';
+  'When a customer pays by MoMo, at a pump or a charger, the attendant app shows where to pay, with a QR that dials the payment for the amount: *182*8*1*code*amount# for a merchant code, *182*1*1*number*amount# for a MoMo number. Give a code, a number, or both; with both, the QR pays the code.';
 
 /**
  * The station's MoMo merchant code, number and name, as Company → Stations and
