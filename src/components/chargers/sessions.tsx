@@ -29,7 +29,7 @@ import {
   kwText,
   kwhText,
   liveFigures,
-  startedWithText,
+  startedFromText,
   voltText,
   ampText,
   markUnpaid,
@@ -559,7 +559,7 @@ export function SessionPanel({
           {s.soc_percent !== null ? <Fact label="Battery">{`${Math.round(s.soc_percent)}%`}</Fact> : null}
           {charging && s.voltage_v != null ? <Fact label="Voltage now">{voltText(s.voltage_v)}</Fact> : null}
           {charging && s.current_a != null ? <Fact label="Current now">{ampText(s.current_a)}</Fact> : null}
-          <Fact label="Started with">{startedWithText(s)}</Fact>
+          <Fact label="Started from">{startedFromText(s)}</Fact>
         </dl>
 
         <PaymentSection s={s} onOpenSale={onOpenSale} />

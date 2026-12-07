@@ -564,7 +564,7 @@ export interface ChargingSession {
   product_type: ChargerProduct | string;
   /** RWF per kWh, fixed when the charge started. */
   unit_price: number;
-  /** The card or tag the charge was started with, as the charger sent it ("Card No." on its screen). */
+  /** The card or tag the charger sent with the charge ("Card No." on its screen). Not shown: charges are started by hand for now. */
   id_tag: string | null;
   /** Started by an attendant from the app rather than at the charger; absent on answers from before it. */
   started_from_app?: boolean;
@@ -732,11 +732,13 @@ export const voltText = (v: number) => `${v.toLocaleString('en-US', { minimumFra
 /** "36.0 A". */
 export const ampText = (a: number) => `${a.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} A`;
 
-/** What the charge was started with: the card number as the charger shows it, or the app. */
-export function startedWithText(s: Pick<ChargingSession, 'id_tag' | 'started_from_app'>): string {
-  if (s.started_from_app) return 'Relai app';
-  return s.id_tag ? `Card ${s.id_tag}` : 'Not reported';
-}
+/**
+ * Where the charge was started: on the charger itself, or by an attendant
+ * from the Relai app. Charges are started by hand at the charger for now, so
+ * the charger's card number (id_tag) means nothing yet and is not shown.
+ */
+export const startedFromText = (s: Pick<ChargingSession, 'started_from_app'>): string =>
+  s.started_from_app ? 'The Relai app' : 'The charger';
 
 /** "RWF 450 per kWh". */
 export const pricePerKwh = (price: number) => `RWF ${price.toLocaleString('en-US')} per kWh`;

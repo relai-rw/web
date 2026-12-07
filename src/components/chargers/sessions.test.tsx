@@ -26,7 +26,7 @@ const {
   sessionStatusOf,
   sessionViewPollMs,
   sessionWhen,
-  startedWithText,
+  startedFromText,
   stopReasonText,
   thinRows,
   voltText,
@@ -212,10 +212,11 @@ describe('session words', () => {
     ]);
   });
 
-  it('says what a charge was started with: a card, the app, or nothing reported', () => {
-    expect(startedWithText({ id_tag: '00000036086580', started_from_app: false })).toBe('Card 00000036086580');
-    expect(startedWithText({ id_tag: 'ATT-2F1C9A7B', started_from_app: true })).toBe('Relai app');
-    expect(startedWithText({ id_tag: null })).toBe('Not reported');
+  it('says where a charge was started: at the charger, or from the app', () => {
+    expect(startedFromText({ started_from_app: false })).toBe('The charger');
+    expect(startedFromText({ started_from_app: true })).toBe('The Relai app');
+    // An API from before started_from_app: a charge started at the charger, as all were then.
+    expect(startedFromText({})).toBe('The charger');
     expect(voltText(1234.56)).toBe('1,234.6 V');
     expect(ampText(0)).toBe('0.0 A');
   });
@@ -449,7 +450,7 @@ describe('the session view', () => {
     expect(facts('Amount so far')).toBe('RWF 5,553');
     expect(facts('Power now')).toBe('48.2 kW');
     expect(facts('Battery')).toBe('64%');
-    expect(facts('Started with')).toBe('Not reported');
+    expect(facts('Started from')).toBe('The charger');
     // No voltage or current from this charger: nothing said about them.
     expect(screen.queryByText('Voltage now', { selector: 'dt' })).toBeNull();
 
@@ -464,7 +465,7 @@ describe('the session view', () => {
     expect(get).toHaveBeenLastCalledWith('/charging-sessions/ses1', { headers: { 'x-no-cache': '1' } });
   });
 
-  it('shows the voltage, current and card of a charge in progress, as the charger screen does', async () => {
+  it('shows the voltage and current of a charge in progress, as the charger screen does', async () => {
     fakeClock();
     const s = session({ voltage_v: 358.08, current_a: 36, id_tag: '00000036086580', started_from_app: false });
     get.mockResolvedValue({ data: { ...s, samples: samples.map((x) => ({ ...x, voltage_v: 358.08, current_a: 36 })) } });
@@ -473,7 +474,9 @@ describe('the session view', () => {
     const facts = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent;
     expect(facts('Voltage now')).toBe('358.1 V');
     expect(facts('Current now')).toBe('36.0 A');
-    expect(facts('Started with')).toBe('Card 00000036086580');
+    expect(facts('Started from')).toBe('The charger');
+    // The charger's card number means nothing while charges are started by hand.
+    expect(screen.queryByText(/00000036086580/)).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'Voltage' })).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Current' })).toBeTruthy();
   });
