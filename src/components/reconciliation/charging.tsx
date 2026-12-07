@@ -32,7 +32,7 @@ import { cellBase, head, right } from './views';
  * The station's chargers on the page's report day: kWh delivered against kWh
  * sold, per connector; then the charges that ended without a sale, those
  * still waiting for payment and those marked not paid, per attendant. All
- * count the charges that started that day, 02:00 to 02:00 Kigali time. A
+ * count the charges that started that day, midnight to midnight Kigali time. A
  * charge opens in its session view, where a manager can mark it not paid or
  * void it.
  */
@@ -142,7 +142,7 @@ function EnergyCells({ f, total = false }: { f: EnergyFigures; total?: boolean }
  */
 export function EnergyCheckPanel({ check, error, onRetry }: { check: EnergyCheck | null; error: string | null; onRetry: () => void }) {
   return (
-    <Panel title="Chargers: delivered and sold" meta="Charges started this report day, 02:00 to 02:00 Kigali time · per connector" padded={false}>
+    <Panel title="Chargers: delivered and sold" meta="Charges started this report day, midnight to midnight Kigali time · per connector" padded={false}>
       {error && !check ? (
         <div className="p-5">
           <PanelError message="Delivered and sold could not be loaded." onRetry={onRetry} />
@@ -238,7 +238,7 @@ export function AwaitingPaymentPanel({
 }) {
   const stoppedAt = (s: ChargingSession) => Date.parse(s.stopped_at ?? s.started_at);
   return (
-    <Panel title="Charges waiting for payment" meta="Started this report day, 02:00 to 02:00 Kigali time · longest wait first" padded={false}>
+    <Panel title="Charges waiting for payment" meta="Started this report day, midnight to midnight Kigali time · longest wait first" padded={false}>
       <Body
         sessions={sessions}
         error={error}
@@ -336,7 +336,7 @@ export function UnpaidChargesPanel({
   onOpen: (s: ChargingSession) => void;
 }) {
   return (
-    <Panel title="Charges not paid" meta="Started this report day, 02:00 to 02:00 Kigali time · by attendant, with the reason" padded={false}>
+    <Panel title="Charges not paid" meta="Started this report day, midnight to midnight Kigali time · by attendant, with the reason" padded={false}>
       <Body sessions={sessions} error={error} onRetry={onRetry} what="Charges not paid" empty="No charge from this day was marked not paid.">
         {(list) => (
           <div className="overflow-x-auto">

@@ -12,6 +12,7 @@ import { getCurrent } from '@/components/prices/data';
 import { getIssues, openText } from '@/components/issues/data';
 import { pumpProducts } from '@/lib/product-types';
 import { IDLE_POLL_MS, SAFETY_POLL_MS, byName, getChargePoints, groupConnectors, type ChargerGroup } from '@/components/chargers/data';
+import { useDismissed } from '@/lib/dismissed';
 import { useLive } from '@/lib/live';
 import { AddChargerPanel, ChargerCard, ChargerPanel } from '@/components/chargers/views';
 import {
@@ -63,6 +64,14 @@ export default function PumpsPage() {
   const [openCharger, setOpenCharger] = useState<string | null>(null);
   const [showRetired, setShowRetired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Closed banners: the maintenance and reports ones until their news changes, in
+  // this browser; a "could not be loaded" one until a newer status has loaded.
+  const { isDismissed, dismiss } = useDismissed();
+  const reportKeys = reported.map((i) => `report:${i.id}`);
+  const reportsShown = reportKeys.some((k) => !isDismissed(k));
+  const [staleClosed, setStaleClosed] = useState<{ points?: number | null; chargers?: number | null }>({});
+  const pointsStale = Boolean(points.error && points.data) && staleClosed.points !== points.updatedAt;
+  const chargersStale = Boolean(chargePoints.error && points.data) && staleClosed.chargers !== chargePoints.updatedAt;
 
   useEffect(() => {
     // Often enough for "Last seen 2 min ago" to stay true.
@@ -147,22 +156,25 @@ export default function PumpsPage() {
         }
       />
 
-      {notice ? <Banner tone="success" title={notice} /> : null}
+      {notice ? <Banner tone="success" title={notice} onDismiss={() => setNotice(null)} /> : null}
       <MaintenanceBanners
         points={all}
         now={now}
         onLog={() => setLog(true)}
+        isDismissed={isDismissed}
+        onDismiss={dismiss}
         labelFor={(p) => {
           const cp = stationChargers.find((c) => c.id === p.charge_point_id);
           return cp && p.ocpp_connector_id ? `${cp.name} · connector ${p.ocpp_connector_id}` : null;
         }}
       />
-      {reported.length ? (
+      {reportsShown ? (
         <Banner
           tone="info"
           icon={MessageSquareWarning}
           title={`${openText(reported.length)} from attendants`}
           action={{ label: 'See issues', onClick: () => router.push('/issues') }}
+          onDismiss={() => dismiss(...reportKeys)}
         >
           {reported
             .slice(0, 3)
@@ -171,12 +183,17 @@ export default function PumpsPage() {
           {reported.length > 3 ? `; and ${reported.length - 3} more` : ''}.
         </Banner>
       ) : null}
-      {points.error && points.data ? (
-        <Banner tone="warning" title="Showing the last status received; the latest could not be loaded." />
-      ) : null}
-      {chargePoints.error && points.data ? (
+      {pointsStale ? (
         <Banner
           tone="warning"
+          title="Showing the last status received; the latest could not be loaded."
+          onDismiss={() => setStaleClosed((s) => ({ ...s, points: points.updatedAt }))}
+        />
+      ) : null}
+      {chargersStale ? (
+        <Banner
+          tone="warning"
+          onDismiss={() => setStaleClosed((s) => ({ ...s, chargers: chargePoints.updatedAt }))}
           title={
             chargePoints.data
               ? 'Showing the last charger status received; the latest could not be loaded.'

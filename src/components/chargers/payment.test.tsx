@@ -207,23 +207,23 @@ describe('payment words', () => {
     expect(waitedWords('2026-11-27T06:30:00Z', NOW)).toBe('3 days 2 hours');
   });
 
-  it('reads a day as the report day, 02:00 to 02:00 Kigali time, as the API filters started_at (>= from, < to)', () => {
-    expect(dayRange('2026-11-30')).toEqual({ from: '2026-11-30T02:00:00+02:00', to: '2026-12-01T02:00:00+02:00' });
-    expect(dayRange('2026-12-31')).toEqual({ from: '2026-12-31T02:00:00+02:00', to: '2027-01-01T02:00:00+02:00' });
+  it('reads a day as the report day, midnight to midnight Kigali time, as the API filters started_at (>= from, < to)', () => {
+    expect(dayRange('2026-11-30')).toEqual({ from: '2026-11-30T00:00:00+02:00', to: '2026-12-01T00:00:00+02:00' });
+    expect(dayRange('2026-12-31')).toEqual({ from: '2026-12-31T00:00:00+02:00', to: '2027-01-01T00:00:00+02:00' });
     const { from, to } = dayRange('2026-11-30');
     const inDay = (iso: string) => Date.parse(iso) >= Date.parse(from) && Date.parse(iso) < Date.parse(to);
-    // 01:30 in Kigali on 30 Nov still belongs to the report day of the 29th; 01:30 on 1 Dec to the 30th.
-    expect(inDay('2026-11-29T23:30:00Z')).toBe(false);
-    expect(inDay('2026-11-30T00:00:00Z')).toBe(true);
-    expect(inDay('2026-11-30T23:30:00Z')).toBe(true);
-    expect(inDay('2026-12-01T00:00:00Z')).toBe(false);
+    // 23:30 in Kigali on 29 Nov belongs to the 29th; 00:30 and 23:30 on 30 Nov to the 30th; 00:30 on 1 Dec to the 1st.
+    expect(inDay('2026-11-29T21:30:00Z')).toBe(false);
+    expect(inDay('2026-11-29T22:30:00Z')).toBe(true);
+    expect(inDay('2026-11-30T21:30:00Z')).toBe(true);
+    expect(inDay('2026-11-30T22:30:00Z')).toBe(false);
   });
 
   it('sends the "+" of the Kigali offset encoded, so it survives the query string', () => {
     const uri = axios.getUri({ baseURL: 'https://api.relai.rw/api', url: '/charging-sessions', params: dayRange('2026-11-30') });
-    expect(uri).toBe('https://api.relai.rw/api/charging-sessions?from=2026-11-30T02:00:00%2B02:00&to=2026-12-01T02:00:00%2B02:00');
+    expect(uri).toBe('https://api.relai.rw/api/charging-sessions?from=2026-11-30T00:00:00%2B02:00&to=2026-12-01T00:00:00%2B02:00');
     const q = new URL(uri).searchParams;
-    expect([q.get('from'), q.get('to')]).toEqual(['2026-11-30T02:00:00+02:00', '2026-12-01T02:00:00+02:00']);
+    expect([q.get('from'), q.get('to')]).toEqual(['2026-11-30T00:00:00+02:00', '2026-12-01T00:00:00+02:00']);
   });
 
   it('groups charges not paid by the attendant who held them, largest first', () => {
@@ -252,8 +252,8 @@ describe('payment requests', () => {
       params: {
         station_id: 's1',
         status: 'awaiting_payment',
-        from: '2026-11-30T02:00:00+02:00',
-        to: '2026-12-01T02:00:00+02:00',
+        from: '2026-11-30T00:00:00+02:00',
+        to: '2026-12-01T00:00:00+02:00',
         limit: 200,
       },
       headers: { 'x-no-cache': '1' },
