@@ -564,7 +564,10 @@ export interface ChargingSession {
   product_type: ChargerProduct | string;
   /** RWF per kWh, fixed when the charge started. */
   unit_price: number;
+  /** The card or tag the charger sent with the charge ("Card No." on its screen). Not shown: charges are started by hand for now. */
   id_tag: string | null;
+  /** Started by an attendant from the app rather than at the charger; absent on answers from before it. */
+  started_from_app?: boolean;
   /** 2 decimals; while charging, the energy so far from the latest meter reading. */
   kwh: number;
   /** Whole RWF, kWh times the price, rounded; so far while charging. */
@@ -573,6 +576,9 @@ export interface ChargingSession {
   power_kw: number | null;
   /** The car's battery level, when the charger reports it. */
   soc_percent: number | null;
+  /** The latest voltage (V) and current (A), while it charges and the charger reports them; absent on answers from before them. */
+  voltage_v?: number | null;
+  current_a?: number | null;
   started_at: string;
   stopped_at: string | null;
   /** As the charger sent it: EVDisconnected, Local, Remote… */
@@ -627,6 +633,9 @@ export interface SessionSample {
   kwh: number | null;
   power_kw: number | null;
   soc_percent: number | null;
+  /** Absent on answers from before voltage and current were kept. */
+  voltage_v?: number | null;
+  current_a?: number | null;
 }
 
 /** GET /charging-sessions/:id: the session and its readings, oldest first. */
@@ -717,6 +726,20 @@ export const rwfText = (amount: number) => `RWF ${Math.round(amount).toLocaleStr
 export const kwText = (kw: number) =>
   `${kw.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kW`;
 
+/** "358.1 V". */
+export const voltText = (v: number) => `${v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} V`;
+
+/** "36.0 A". */
+export const ampText = (a: number) => `${a.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} A`;
+
+/**
+ * Where the charge was started: on the charger itself, or by an attendant
+ * from the Relai app. Charges are started by hand at the charger for now, so
+ * the charger's card number (id_tag) means nothing yet and is not shown.
+ */
+export const startedFromText = (s: Pick<ChargingSession, 'started_from_app'>): string =>
+  s.started_from_app ? 'The Relai app' : 'The charger';
+
 /** "RWF 450 per kWh". */
 export const pricePerKwh = (price: number) => `RWF ${price.toLocaleString('en-US')} per kWh`;
 
@@ -732,10 +755,11 @@ export interface Figure {
 
 /**
  * A charge in progress, as the card shows it: energy and money so far, power,
- * the battery when the charger reports it, and how long it has been charging.
+ * the battery, voltage and current when the charger reports them, and how
+ * long it has been charging.
  */
 export function liveFigures(
-  s: Pick<ChargingSession, 'kwh' | 'amount' | 'power_kw' | 'soc_percent' | 'started_at'>,
+  s: Pick<ChargingSession, 'kwh' | 'amount' | 'power_kw' | 'soc_percent' | 'voltage_v' | 'current_a' | 'started_at'>,
   now = Date.now(),
 ): Figure[] {
   return [
@@ -743,6 +767,8 @@ export function liveFigures(
     { label: 'Amount', value: rwfText(s.amount) },
     { label: 'Power', value: s.power_kw === null ? 'No reading' : kwText(s.power_kw) },
     ...(s.soc_percent === null ? [] : [{ label: 'Battery', value: `${Math.round(s.soc_percent)}%` }]),
+    ...(s.voltage_v == null ? [] : [{ label: 'Voltage', value: voltText(s.voltage_v) }]),
+    ...(s.current_a == null ? [] : [{ label: 'Current', value: ampText(s.current_a) }]),
     { label: 'Charging for', value: elapsedText(s.started_at, null, now), spoken: durationWords(s.started_at, null, now) },
   ];
 }
@@ -811,12 +837,14 @@ export interface ChartPoint {
   kwh: number | null;
   kw: number | null;
   soc: number | null;
+  volts: number | null;
+  amps: number | null;
 }
 
 /** The readings to plot, oldest first, without any the chart cannot place. */
 export function chartPoints(samples: SessionSample[] | null | undefined): ChartPoint[] {
   return (samples ?? [])
-    .map((x) => ({ at: Date.parse(x.at), kwh: x.kwh, kw: x.power_kw, soc: x.soc_percent }))
+    .map((x) => ({ at: Date.parse(x.at), kwh: x.kwh, kw: x.power_kw, soc: x.soc_percent, volts: x.voltage_v ?? null, amps: x.current_a ?? null }))
     .filter((p) => Number.isFinite(p.at) && (p.kwh !== null || p.kw !== null))
     .sort((a, b) => a.at - b.at);
 }
@@ -1020,14 +1048,14 @@ export const DAY_SESSION_LIMIT = 200;
 
 /**
  * A report day for the API's `from`/`to`, which filter on when the charge
- * started (from, up to but not including to): 02:00 to 02:00 Kigali time,
+ * started (from, up to but not including to): midnight to midnight Kigali time,
  * the day the reconciliation report counts, so the charging lists on that
  * page cover the same hours as the pump report. The "+" is sent encoded
  * (%2B), as the API client encodes every query value.
  */
 export function dayRange(day: string): { from: string; to: string } {
   const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  return { from: `${day}T02:00:00+02:00`, to: `${next}T02:00:00+02:00` };
+  return { from: `${day}T00:00:00+02:00`, to: `${next}T00:00:00+02:00` };
 }
 
 /** One day's charges at a station that are waiting for payment, or were not paid. Newest first. */
@@ -1129,7 +1157,7 @@ const NO_ENERGY: EnergyFigures = {
 
 /**
  * The report day's kWh delivered by the station's chargers against kWh sold,
- * per connector: 02:00 to 02:00 Kigali time, the day reconciliation counts.
+ * per connector: midnight to midnight Kigali time, the day reconciliation counts.
  */
 export const getEnergyCheck = (stationId: string, date: string) =>
   api.get('/charging-sessions/energy-check', { params: { station_id: stationId, date }, ...FRESH }).then((r) => {
