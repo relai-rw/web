@@ -115,7 +115,7 @@ function MomoPanel({ station }: { station: { id: string; name: string } }) {
         text: next.momo_merchant_code
           ? 'The MoMo settings are saved.'
           : next.momo_merchant_phone
-            ? 'The MoMo settings are saved. With no merchant code, the app shows the number and no QR.'
+            ? 'The MoMo settings are saved. With no merchant code, the app shows the number and a QR that pays it.'
             : 'The MoMo settings are saved. With no code or number, the app cannot show where to pay.',
       });
     } catch (err) {
