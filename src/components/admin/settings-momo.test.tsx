@@ -78,7 +78,7 @@ describe('MoMo payments on the Settings page', () => {
     await userEvent.type(p.getByLabelText('MoMo number'), '0788123456');
     await userEvent.click(p.getByRole('button', { name: 'Save MoMo settings' }));
     expect(patch).toHaveBeenCalledWith('/stations/s1', { momo_merchant_code: '', momo_merchant_phone: '+250788123456' });
-    expect(await p.findByText('The MoMo settings are saved. With no merchant code, the app shows the number and no QR.')).toBeTruthy();
+    expect(await p.findByText('The MoMo settings are saved. With no merchant code, the app shows the number and a QR that pays it.')).toBeTruthy();
     expect((p.getByLabelText('MoMo number') as HTMLInputElement).value).toBe('078 812 3456');
     expect(p.getByRole('button', { name: 'Save MoMo settings' }).hasAttribute('disabled')).toBe(true);
   });
