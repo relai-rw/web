@@ -1,28 +1,33 @@
 import QRCode from 'qrcode';
-import { Building2, CreditCard, Ticket, type LucideIcon } from 'lucide-react';
+import { Building2, CreditCard, Smartphone, Ticket, type LucideIcon } from 'lucide-react';
 
 /**
- * The landing page's membership cards and vouchers: what customers, cards and
- * vouchers do, and a picture of a printed voucher and a card applied at the
+ * The landing page's payments: MoMo, fleet accounts, membership cards and
+ * vouchers, and a picture of a printed voucher and a card applied at the
  * pump. The picture is sample data; the QR code is real and scans as the
  * voucher code printed under it, in the format the dashboard prints.
  */
 
 const POINTS: { icon: LucideIcon; title: string; text: string }[] = [
   {
+    icon: Smartphone,
+    title: 'MoMo with the amount filled in',
+    text: 'Each station keeps its MoMo merchant code or number. On a MoMo payment the app shows it with a QR code that holds the amount, so the customer scans and confirms, or dials the code written under it.',
+  },
+  {
     icon: Building2,
-    title: 'Customer accounts',
-    text: 'Companies and individuals hold a prepaid balance at your stations. Top up by bank, MoMo or cash, send statements, and get an alert when a balance runs low.',
+    title: 'Fleet accounts and invoices',
+    text: 'Companies and drivers hold a prepaid balance at your stations, or charge and fill up on account. Relai drafts the weekly or monthly invoice for you to check and send, stops sales past a credit limit, and can stop them while an invoice is overdue.',
   },
   {
     icon: CreditCard,
     title: 'Membership cards',
-    text: 'Each card has its own QR code and can be tied to one vehicle plate, with daily and monthly spending limits. Set a discount per litre or kilowatt hour for each product. The phone keeps the card list, so discounts still apply when the internet is down.',
+    text: 'Each card has its own QR code and can be tied to one vehicle plate, with daily and monthly spending limits. Set a discount per kilowatt hour or litre for each product. The phone keeps the card list, so discounts still apply without internet.',
   },
   {
     icon: Ticket,
     title: 'Vouchers',
-    text: 'Create batches of prepaid or promotional vouchers with an expiry date and print them as sheets of QR codes. Each code works once. When a balance or a voucher does not cover the sale, the rest is paid in cash or MoMo.',
+    text: 'Create batches of prepaid or promotional vouchers with an expiry date and print them as sheets of QR codes. Each code works once. When a balance or a voucher does not cover the whole amount, the rest is paid in cash or MoMo.',
   },
 ];
 
@@ -31,7 +36,7 @@ export function CardsAndVouchersPoints() {
     <ul className="m-0 flex list-none flex-col gap-8 p-0">
       {POINTS.map(({ icon: Icon, title, text }) => (
         <li key={title} className="flex gap-5">
-          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-control-lg bg-surface text-text">
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-control-lg bg-surface-muted text-text">
             <Icon size={20} aria-hidden />
           </span>
           <span className="flex flex-col gap-2">
@@ -50,7 +55,7 @@ export function CardsAndVouchersVisual() {
   return (
     <div
       role="img"
-      aria-label="A prepaid fuel voucher for RWF 20,000 with its QR code, and a fleet card applied at the pump with its diesel discount and what is left of today's limit"
+      aria-label="A prepaid fuel voucher for RWF 20,000 with its QR code, and a fleet card applied to a charge with its EV charging discount and what is left of today's limit"
       className="flex flex-col gap-4 self-center"
     >
       <div aria-hidden className="flex flex-col rounded-16 border border-border bg-surface">
@@ -84,11 +89,11 @@ export function CardsAndVouchersVisual() {
         </span>
         <span className="flex items-center justify-between gap-3 border-t border-border pt-3 text-13">
           <span className="text-text-secondary">Discount</span>
-          <span className="font-mono font-semibold">RWF 50 off per litre of diesel</span>
+          <span className="font-mono font-semibold">RWF 30 off per kWh of EV charging</span>
         </span>
         <span className="flex items-center justify-between gap-3 text-13">
           <span className="text-text-secondary">Left today</span>
-          <span className="font-mono font-semibold">RWF 1,350,000 of 1,500,000</span>
+          <span className="font-mono font-semibold">RWF 135,000 of 150,000</span>
         </span>
       </div>
     </div>
