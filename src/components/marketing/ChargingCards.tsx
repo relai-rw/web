@@ -47,11 +47,11 @@ export function ChargingCards() {
         icon={HandCoins}
         title="Paid for, every charge"
         text="The kWh and the amount come from the charger’s meter, and nobody can type over them. The attendant takes the payment in cash, MoMo or card, from a customer’s balance or voucher, or on a fleet’s account, and cannot end the shift with a charge left unpaid."
-        picture="A finished charge on the app: collect RWF 12,312, with the ways to pay: cash, MoMo, card, balance, voucher and on account"
+        picture="A finished charge on the app: collect RWF 16,200, with the ways to pay: cash, MoMo, card, balance, voucher and on account"
       >
         <span className="flex items-center gap-2.5 rounded-12 bg-warning-tint px-4 py-3.5">
           <HandCoins size={20} className="shrink-0 text-warning" />
-          <span className="text-17 font-semibold text-warning">Finished. Collect RWF 12,312.</span>
+          <span className="text-17 font-semibold text-warning">Finished. Collect RWF 16,200.</span>
         </span>
         <span className="flex flex-wrap gap-2">
           {[
