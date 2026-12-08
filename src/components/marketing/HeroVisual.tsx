@@ -13,7 +13,7 @@ import evPhoto from '@/assets/photos/ev-charging.jpg';
  * for part, at the app's own size (390 wide) and scaled into the frame: the
  * connector and its status, kWh and RWF so far, the live readings the charger
  * sends, and the Stop charging button. Its figures are sample data that add up:
- * 32.40 kWh at RWF 380 per kWh is RWF 12,312, and 402.5 V at 144.6 A is 58.2 kW.
+ * 32.40 kWh at RWF 500 per kWh is RWF 16,200, and 402.5 V at 144.6 A is 58.2 kW.
  */
 export function HeroVisual() {
   return (
@@ -36,7 +36,7 @@ export function HeroVisual() {
 
       <div
         role="img"
-        aria-label="The attendant app's charge screen: Charger 1, connector 2, charging. 32.40 kWh and RWF 12,312 so far, at 58.2 kW, battery at 64 percent, started from the Relai app 34 minutes ago, with a Stop charging button"
+        aria-label="The attendant app's charge screen: Charger 1, connector 2, charging. 32.40 kWh and RWF 16,200 so far, at 58.2 kW, battery at 64 percent, started from the Relai app 34 minutes ago, with a Stop charging button"
         className="absolute top-50 left-105 hidden h-117.5 w-60 rounded-[calc(var(--radius-16)*2.125)] bg-sidebar-surface p-1.5 xl:block"
       >
         <div data-theme="light" className="h-full overflow-hidden rounded-[calc(var(--radius-14)*2)] bg-bg text-text">
@@ -51,7 +51,7 @@ export function HeroVisual() {
 }
 
 const READINGS = [
-  ['Price per kWh', 'RWF 380'],
+  ['Price per kWh', 'RWF 500'],
   ['Power', '58.2 kW'],
   ['Battery', '64%'],
   ['Voltage', '402.5 V'],
@@ -80,7 +80,7 @@ function ChargeScreen() {
 
       <div className="flex gap-2.5">
         <Stat label="kWh" value="32.40" unit="so far" />
-        <Stat label="RWF" value="12,312" unit="so far" />
+        <Stat label="RWF" value="16,200" unit="so far" />
       </div>
 
       <div className="flex flex-col gap-3 rounded-card-lg border border-border bg-surface p-4.5">
