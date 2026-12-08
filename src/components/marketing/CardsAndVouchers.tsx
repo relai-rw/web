@@ -55,7 +55,7 @@ export function CardsAndVouchersVisual() {
   return (
     <div
       role="img"
-      aria-label="A prepaid fuel voucher for RWF 20,000 with its QR code, and a fleet card applied at the pump with its diesel discount and what is left of today's limit"
+      aria-label="A prepaid fuel voucher for RWF 20,000 with its QR code, and a fleet card applied to a charge with its EV charging discount and what is left of today's limit"
       className="flex flex-col gap-4 self-center"
     >
       <div aria-hidden className="flex flex-col rounded-16 border border-border bg-surface">
@@ -89,11 +89,11 @@ export function CardsAndVouchersVisual() {
         </span>
         <span className="flex items-center justify-between gap-3 border-t border-border pt-3 text-13">
           <span className="text-text-secondary">Discount</span>
-          <span className="font-mono font-semibold">RWF 50 off per litre of diesel</span>
+          <span className="font-mono font-semibold">RWF 30 off per kWh of EV charging</span>
         </span>
         <span className="flex items-center justify-between gap-3 text-13">
           <span className="text-text-secondary">Left today</span>
-          <span className="font-mono font-semibold">RWF 1,350,000 of 1,500,000</span>
+          <span className="font-mono font-semibold">RWF 135,000 of 150,000</span>
         </span>
       </div>
     </div>
