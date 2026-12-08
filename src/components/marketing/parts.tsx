@@ -62,7 +62,7 @@ export function SectionHead({
 
 /** The product colours, in the order the hero lists them. */
 export const PRODUCTS = [
+  { label: 'EV charging', dot: 'bg-product-ev-dc' },
   { label: 'Gasoline', dot: 'bg-product-gasoline' },
   { label: 'Diesel', dot: 'bg-product-diesel' },
-  { label: 'EV charging', dot: 'bg-product-ev-dc' },
 ] as const;

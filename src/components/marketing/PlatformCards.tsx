@@ -3,7 +3,7 @@ import { Check, CircleCheck, CloudOff, FileDown, FileSpreadsheet, LayoutDashboar
 import { cx } from '@/lib/cx';
 
 /**
- * The four platform cards (Pencil "Platform" rows). Each pairs a short
+ * The four cards of the fuel section (Pencil "Platform" rows). Each pairs a short
  * description with a small picture of the real screen; the pictures are sample
  * data and are described in words for assistive tech.
  */
@@ -85,7 +85,7 @@ export function PlatformCards() {
       <Card
         icon={Scale}
         title="Daily reconciliation"
-        text="Expected revenue against recorded revenue, per pump and per attendant, generated every night. Discrepancies are listed first."
+        text="Expected revenue against recorded revenue, per pump and per attendant, built at midnight and at midday Kigali time, or when you press Reconcile now. Discrepancies are listed first."
         picture="A reconciliation listing Pump 2 for review and two pumps matched"
       >
         <div className="flex flex-col gap-2.5">
@@ -116,7 +116,7 @@ export function PlatformCards() {
   );
 }
 
-function Card({ icon: Icon, title, text, picture, children }: { icon: LucideIcon; title: string; text: string; picture: string; children: ReactNode }) {
+export function Card({ icon: Icon, title, text, picture, children }: { icon: LucideIcon; title: string; text: string; picture: string; children: ReactNode }) {
   return (
     <article className="flex flex-col gap-6 rounded-16 border border-border bg-surface p-6 lg:p-9">
       <span className="inline-flex size-11 items-center justify-center rounded-control-lg bg-surface-muted text-text">
