@@ -14,8 +14,9 @@ import { container } from './parts';
 
 /** Anchors on the landing page. Absolute so they work from the legal pages too. */
 export const NAV_LINKS = [
-  { href: '/#platform', label: 'Platform' },
-  { href: '/#cards', label: 'Cards and vouchers' },
+  { href: '/#charging', label: 'Charging' },
+  { href: '/#fuel', label: 'Fuel' },
+  { href: '/#payments', label: 'Payments' },
   { href: '/#how-it-works', label: 'How it works' },
   { href: '/#questions', label: 'Questions' },
   { href: '/#contact', label: 'Contact' },

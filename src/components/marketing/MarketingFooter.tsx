@@ -8,8 +8,9 @@ const COLUMNS = [
   {
     title: 'Product',
     links: [
-      { href: '/#platform', label: 'Platform' },
-      { href: '/#cards', label: 'Cards and vouchers' },
+      { href: '/#charging', label: 'Charging' },
+      { href: '/#fuel', label: 'Fuel' },
+      { href: '/#payments', label: 'Payments' },
       { href: '/#how-it-works', label: 'How it works' },
       { href: '/#questions', label: 'Questions' },
     ],

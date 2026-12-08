@@ -3,6 +3,7 @@ import Image, { type StaticImageData } from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Mail, MapPin } from 'lucide-react';
 import { CardsAndVouchersPoints, CardsAndVouchersVisual } from '@/components/marketing/CardsAndVouchers';
+import { ChargingCards, ChargingNotes } from '@/components/marketing/ChargingCards';
 import { DemoRequestForm } from '@/components/marketing/DemoRequestForm';
 import { HeroVisual } from '@/components/marketing/HeroVisual';
 import { PlatformCards } from '@/components/marketing/PlatformCards';
@@ -14,71 +15,81 @@ import forecourtPhoto from '@/assets/photos/forecourt-dusk.jpg';
 import managerPhoto from '@/assets/photos/manager-office.jpg';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Relai: fuel and EV station management for Rwanda' },
+  title: { absolute: 'Relai: EV charging and fuel station management for Rwanda' },
   description:
-    'Live sales, shift control and automatic daily reconciliation for multi-station fuel and EV charging operators. Attendants record a sale in four taps, online or offline.',
+    'Connect your OCPP chargers, start and stop each charge from a phone, take payment by cash, MoMo, card or fleet account, and check every kWh delivered against every kWh sold. Fuel pumps run on the same system.',
 };
 
 /* Every number is a rule the software enforces, not a marketing figure. */
 const FACTS = [
-  { value: '4', unit: 'taps', label: 'to record a sale on the attendant app' },
-  { value: '2', unit: 'min', label: 'until a transaction locks and cannot be edited' },
-  { value: '3', unit: 'products', label: 'on one platform: gasoline, diesel and EV charging' },
-  { value: '7', unit: 'days', label: 'an attendant stays signed in on the phone, offline included' },
+  { value: 'OCPP', unit: '1.6J', label: 'the open protocol chargers use to connect to Relai' },
+  { value: '2', unit: 'runs', label: 'of reconciliation a day per station, at midnight and midday Kigali time' },
+  { value: '2', unit: 'min', label: 'until a sale locks and cannot be edited' },
+  { value: '30', unit: 'days', label: 'an attendant’s phone can stay signed in' },
 ];
 
 const STEPS = [
   {
     title: 'Set up the company',
-    text: 'We create your company and first administrator account. The administrator adds stations, pumps, charge points and managers.',
+    text: 'We create your company and first administrator account. The administrator adds stations, managers, prices and the fuel pumps.',
   },
   {
-    title: 'Attendants start recording',
-    text: 'Each attendant gets a phone number and PIN. They open a shift and record sales as they happen, with or without a connection.',
+    title: 'Connect the chargers',
+    text: 'Add each charger in the dashboard and enter the address and password Relai gives you in the charger’s settings. It shows Online as soon as it connects.',
   },
   {
-    title: 'Managers watch the day',
-    text: 'The web dashboard shows the live overview, incoming transactions and alerts. Anything that looks wrong can be flagged on the spot.',
+    title: 'Attendants start their shift',
+    text: 'Each attendant signs in with a phone number and PIN, opens a shift, and records every charge and sale as it happens, with or without internet.',
   },
   {
     title: 'Reconcile and export',
-    text: 'Overnight, reconciliation runs for every station. Review the discrepancies in the morning, then export for accounting.',
+    text: 'At midnight and at midday, reconciliation runs for every station. Review the differences, then export for accounting.',
   },
 ];
 
 const BENEFITS = [
   {
+    title: 'The meter has the last word',
+    text: 'A charge’s kWh and amount come from the charger, and a charger’s shift readings come from its own meter. Nobody types them in, so nobody can change them.',
+  },
+  {
     title: 'Fewer end-of-day surprises',
-    text: 'Expected against recorded revenue is computed per pump and per attendant, so a shortfall is traced to a shift rather than discovered at month end.',
+    text: 'Expected against recorded revenue is computed per connector, per pump and per attendant, so a shortfall is traced to a shift rather than discovered at month end.',
   },
   {
     title: 'Works without internet',
-    text: 'The attendant app keeps a local queue and syncs when the internet is back. Losing the internet does not stop a sale from being recorded.',
+    text: 'The attendant app keeps a local queue and syncs when the internet is back. Losing the internet does not stop a sale or a charge payment from being recorded.',
   },
   {
-    title: 'One view across all sites',
-    text: 'Company administrators compare stations side by side and open any one of them for the detail.',
-  },
-  {
-    title: 'Ready for EV charging',
-    text: 'Charge points sit alongside pumps, priced per kilowatt hour, on the same reports. Type 2, CCS, CHAdeMO, GB/T and Tesla connectors are supported.',
+    title: 'Problems reported from the forecourt',
+    text: 'Attendants report a broken charger or pump from the app. Managers see it at once and can take it out of service until it is fixed.',
   },
   {
     title: 'Records your accountant can use',
-    text: 'Every table exports to PDF and Excel for the date range you choose, with the same figures the dashboard shows.',
+    text: 'VAT is recorded on every sale. Every table exports to PDF and Excel for the date range you choose, with the same figures the dashboard shows.',
   },
 ];
 
 const QUESTIONS = [
   {
+    topic: 'Chargers',
+    q: 'Which chargers work with Relai?',
+    a: 'Chargers that speak OCPP 1.6J, the open protocol most DC chargers use to talk to a management system. You point the charger at Relai in its settings; nothing is installed on it. Tell us the make and model and we will check it with you.',
+  },
+  {
+    topic: 'Payment',
+    q: 'Who takes the payment for a charge?',
+    a: 'Your attendant, as at the pump. When a charge finishes, the attendants on shift are told, and one of them takes the payment in the app in cash, MoMo or card, from a balance or a voucher, or on a fleet’s account. Drivers cannot pay at the charger by themselves yet.',
+  },
+  {
+    topic: 'Fleets',
+    q: 'Can a taxi or delivery fleet charge now and pay at the end of the month?',
+    a: 'Yes. Give the company an account with a credit limit and a weekly or monthly billing period. Its drivers charge and fill up on account at any of your stations, and Relai drafts the invoice for you to check and send.',
+  },
+  {
     topic: 'Connectivity',
     q: 'What happens when the internet goes down at the forecourt?',
     a: 'The attendant app keeps recording. Each sale is queued on the phone and synced the moment the internet is back, with its original time and price.',
-  },
-  {
-    topic: 'Customers',
-    q: 'Can customers pay with a prepaid balance or a voucher?',
-    a: 'Yes. Give a company or a person an account with a prepaid balance and membership cards, or print vouchers. The attendant scans the QR code at the pump, the balance or voucher pays, and any rest is paid in cash or MoMo. Paying from a balance or a voucher needs internet; a card’s discount does not.',
   },
   {
     topic: 'Records',
@@ -95,6 +106,12 @@ const QUESTIONS = [
 /** Where Relai is used. The photos are AI-generated stand-ins until real pilot-station photography replaces them. */
 const PLACES: { photo: StaticImageData; alt: string; title: string; text: string }[] = [
   {
+    photo: evPhoto,
+    alt: 'A driver checks his phone while his white electric car charges at a station charger',
+    title: 'At the charger',
+    text: 'Each charge is followed live and paid for in kilowatt hours, from the charger’s own meter, on the same reports as fuel.',
+  },
+  {
     photo: forecourtPhoto,
     alt: 'Attendants in green vests serving cars and moto-taxis at a fuel station at dusk, with an EV charger to one side',
     title: 'On the forecourt',
@@ -106,30 +123,28 @@ const PLACES: { photo: StaticImageData; alt: string; title: string; text: string
     title: 'In the office',
     text: 'Managers follow the day’s sales as they are recorded and open the reconciliation in the morning.',
   },
-  {
-    photo: evPhoto,
-    alt: 'A driver checks his phone while his white electric car charges at a station charger',
-    title: 'At the charger',
-    text: 'Charging sessions are recorded in kilowatt hours, on the same reports as fuel.',
-  },
 ];
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
-/** The public landing page (Pencil "Landing / Home"). */
+/**
+ * The public landing page (Pencil "Landing / Home"), led by EV charging since
+ * December 2026: charging stations first, fuel stations second.
+ */
 export default function LandingPage() {
   return (
     <>
       <section data-theme="dark" aria-labelledby="hero-heading" className="overflow-hidden bg-bg text-text">
         <div className={cx(container, 'grid items-start gap-10 pt-16 pb-20 lg:pt-24 xl:grid-cols-[600px_minmax(0,1fr)] xl:pb-0')}>
           <div className="flex max-w-150 flex-col gap-8 xl:pt-6 xl:pb-24">
-            <Overline tone="accent">Fuel and EV station management · Rwanda</Overline>
+            <Overline tone="accent">EV charging and fuel station software · Rwanda</Overline>
             <h1 id="hero-heading" className="m-0 font-display text-48 leading-none font-normal tracking-n10 sm:text-56 lg:text-80">
-              Every litre and every kilowatt hour, accounted for.
+              Every charge started, paid for and accounted for.
             </h1>
             <p className="m-0 max-w-135 text-18 leading-[1.55] text-text-secondary lg:text-20">
-              Relai gives multi-station operators live sales, shift control and automatic daily reconciliation, with an
-              attendant app that keeps working when the internet drops.
+              Relai connects your chargers over OCPP. Attendants start each charge, watch it live and take the payment
+              from a phone, and you see every kilowatt hour delivered against every one sold. Your fuel pumps run on the
+              same system.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link
@@ -140,10 +155,10 @@ export default function LandingPage() {
                 Request a demo
               </Link>
               <Link
-                href="/#how-it-works"
+                href="/#charging"
                 className={cx('inline-flex h-12 items-center rounded-control border border-border-strong px-6 text-16 font-semibold text-text no-underline hover:bg-surface', focus)}
               >
-                See how it works
+                See how charging works
               </Link>
             </div>
             <ul aria-label="Products" className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0">
@@ -173,26 +188,39 @@ export default function LandingPage() {
         </ul>
       </section>
 
-      <section id="platform" aria-labelledby="platform-heading" className="scroll-mt-6">
+      <section id="charging" aria-labelledby="charging-heading" className="scroll-mt-6">
         <div className={cx(container, 'flex flex-col gap-14 py-20 lg:py-30')}>
           <SectionHead
-            overline="Platform"
-            titleId="platform-heading"
-            title="One system from the nozzle to the ledger."
-            lead="One app on the forecourt, one portal in the office, one set of numbers that every shift has to add up to."
+            overline="For charging stations"
+            titleId="charging-heading"
+            title="Your chargers, connected and paid for."
+            lead="A charger sitting idle, a charge nobody paid for, kilowatt hours that do not add up: Relai is built so you know about each of them the same day."
+          />
+          <ChargingCards />
+          <ChargingNotes />
+        </div>
+      </section>
+
+      <section id="fuel" aria-labelledby="fuel-heading" className="scroll-mt-6 bg-surface-muted">
+        <div className={cx(container, 'flex flex-col gap-14 py-20 lg:py-30')}>
+          <SectionHead
+            overline="For fuel stations"
+            titleId="fuel-heading"
+            title="The pumps beside them, on the same system."
+            lead="One app for every attendant, one dashboard in the office, and the same rules for a litre as for a kilowatt hour. Fuel deliveries and stock counts keep the stock of each fuel in view."
           />
           <PlatformCards />
         </div>
       </section>
 
-      <section id="cards" aria-labelledby="cards-heading" className="scroll-mt-6 bg-surface-muted">
+      <section id="payments" aria-labelledby="payments-heading" className="scroll-mt-6">
         <div className={cx(container, 'grid gap-14 py-20 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-20 lg:py-30')}>
           <div className="flex flex-col gap-12">
             <SectionHead
-              overline="Customers"
-              titleId="cards-heading"
-              title="Membership cards and vouchers, scanned at the pump."
-              lead="Give fleets and regular drivers an account at your stations. The attendant scans the code, and Relai applies the discount or takes the payment from the balance or the voucher."
+              overline="Payments"
+              titleId="payments-heading"
+              title="MoMo, cards, vouchers and fleet invoices."
+              lead="However a driver pays, the attendant records it in the same few taps, against the charge or the sale it pays for."
             />
             <CardsAndVouchersPoints />
           </div>
@@ -200,9 +228,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section aria-labelledby="sites-heading" className="py-20 lg:py-30">
+      <section aria-labelledby="sites-heading" className="bg-surface-muted py-20 lg:py-30">
         <div className={cx(container, 'flex flex-col gap-12')}>
-          <SectionHead overline="On site" titleId="sites-heading" title="Made for the forecourt, the office and the charger." />
+          <SectionHead overline="On site" titleId="sites-heading" title="Made for the charger, the forecourt and the office." />
           <ul className="m-0 grid list-none gap-10 p-0 md:grid-cols-3 md:gap-6">
             {PLACES.map((p) => (
               <li key={p.title} className="flex flex-col gap-4">
@@ -217,7 +245,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section id="how-it-works" aria-labelledby="how-heading" className="scroll-mt-6 bg-surface-muted">
+      <section id="how-it-works" aria-labelledby="how-heading" className="scroll-mt-6">
         <div className={cx(container, 'flex flex-col gap-14 py-20 lg:py-28')}>
           <SectionHead overline="How it works" titleId="how-heading" title="From first login to the first reconciled day." />
           <ol className="m-0 grid list-none gap-10 p-0 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
@@ -242,15 +270,15 @@ export default function LandingPage() {
             <Overline tone="inverse-accent">Why operators switch</Overline>
             <Display id="rules-heading">The rules that keep records honest.</Display>
             <p className="m-0 text-17 leading-[1.6] text-inverse-text-secondary">
-              Shortfalls, price changes and staff turnover are normal on a forecourt. Relai is designed so none of them
-              can quietly change a record: transactions lock two minutes after they are saved, and every sale keeps the
-              price that was in force.
+              Unpaid charges, price changes and staff turnover are normal at a station. Relai is designed so none of them
+              can quietly change a record: sales lock two minutes after they are saved, and every sale keeps the price
+              that was in force.
             </p>
-            <dl aria-label="An example shift" className="m-0 flex flex-wrap gap-x-10 gap-y-4 border-t border-inverse-text-muted/30 pt-6">
+            <dl aria-label="An example day on one connector" className="m-0 flex flex-wrap gap-x-10 gap-y-4 border-t border-inverse-text-muted/30 pt-6">
               {[
-                { k: 'Metered', v: '1,482.0 L', danger: false },
-                { k: 'Recorded', v: '1,478.8 L', danger: false },
-                { k: 'Variance', v: '−3.2 L', danger: true },
+                { k: 'Delivered', v: '96.10 kWh', danger: false },
+                { k: 'Sold', v: '84.30 kWh', danger: false },
+                { k: 'Difference', v: '−11.80 kWh', danger: true },
               ].map((f) => (
                 <div key={f.k} className="flex flex-col gap-1">
                   <dt className="text-13 text-inverse-text-muted">{f.k}</dt>
@@ -300,10 +328,10 @@ export default function LandingPage() {
           <div data-theme="dark" className={cx('grid gap-12 rounded-20 bg-bg p-6 text-text sm:p-10 lg:grid-cols-2 lg:gap-16 lg:p-16', nightEdge)}>
             <div className="flex flex-col gap-6">
               <Overline tone="accent">Contact</Overline>
-              <Display id="contact-heading">Ready to see every station in one place?</Display>
+              <Display id="contact-heading">Ready to see every charger and pump in one place?</Display>
               <p className="m-0 max-w-110 text-17 leading-[1.6] text-text-secondary">
-                Tell us how many stations you run. We will walk you through the dashboard and the attendant app with your
-                own pumps and prices.
+                Tell us how many stations you run and which chargers you have. We will walk you through the dashboard and
+                the attendant app with your own chargers, pumps and prices.
               </p>
               <ul className="m-0 mt-auto flex list-none flex-col gap-3 p-0 pt-6 text-16">
                 <li className="flex items-center gap-3">
