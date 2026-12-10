@@ -1,16 +1,17 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { Input, Select } from 'antd';
 import { Check, CircleCheck, Flag } from 'lucide-react';
 import { Button, Panel, StatusChip, type StatusTone } from '@/components/ui';
 import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overview/panels';
 import { cx } from '@/lib/cx';
 import { ProductTags } from '@/components/pumps/ProductTags';
-import { formatMeter, pointLabel, pumpProducts } from '@/lib/product-types';
-import { ShiftTankBlock } from '@/components/shifts/tank';
-import type { ShiftTank } from '@/types';
-import type { Decision, PumpLine, PumpShifts, Report } from './types';
+import { formatMeter, pointLabel, productName, pumpProducts } from '@/lib/product-types';
+import { gapText } from '@/components/stock/data';
+import { ProductDot } from '@/components/stock/views';
+import { restockLine } from '@/components/shifts/tank';
+import type { Decision, PumpLine, PumpShifts, Report, ReportTank } from './types';
 
 const signed = (n: number, unit?: string) => {
   const body = unit ? formatMeter(Math.abs(n), unit) : num(Math.abs(n));
@@ -44,8 +45,10 @@ const shiftHead = 'px-3 py-2.5 text-left type-overline text-11 font-medium white
 const shiftCell = 'border-t border-border px-3 py-3 first:pl-0 last:pr-0';
 
 /** The Expected revenue tile's line: how the figure was reached, with the discounts taken off it. */
-export function expectedNote(report: Pick<Report, 'expectedBasis' | 'discounts'>): string {
+export function expectedNote(report: Pick<Report, 'expectedBasis' | 'discounts' | 'tank'>): string {
   const off = report.discounts?.total ?? 0;
+  // A day read by tank values recorded sales; the tanks check the fuel.
+  if (report.tank?.length && report.expectedBasis === 'sales') return 'Recorded sales; fuel checked by tank';
   if (report.expectedBasis === 'metered') {
     return off > 0 ? `Metered × list price, less ${rwf(off)} discounts` : 'Metered volume × price in force';
   }
@@ -129,7 +132,11 @@ export function PumpTable({
                     {meter(l.closingReading)}
                   </td>
                   <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
-                    {l.meteredQuantity === null ? '—' : formatMeter(l.meteredQuantity, l.unit)}
+                    {l.meteredQuantity === null
+                      ? l.measuredBy === 'tank'
+                        ? 'Read per tank'
+                        : '—'
+                      : formatMeter(l.meteredQuantity, l.unit)}
                   </td>
                   <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
                     {formatMeter(l.quantity, l.unit)}
@@ -218,6 +225,108 @@ export function PumpTable({
           </tfoot>
         </table>
       </div>
+    </Panel>
+  );
+}
+
+/* ---------------------------------------------------------------- By tank */
+
+const TANK_OUTCOME: Record<ReportTank['outcome'], { label: string; tone: StatusTone }> = {
+  review: { label: 'Review', tone: 'danger' },
+  matched: { label: 'Matched', tone: 'success' },
+};
+
+/**
+ * On a day the station read its fuel by tank: each fuel's tank from the
+ * day's first reading to its last, with the deliveries and sales between, and
+ * the gap the readings show. For review only; decisions are made per pump.
+ */
+export function TankTable({ tanks }: { tanks: ReportTank[] }) {
+  return (
+    <Panel title="By tank" meta="One tank per fuel · readings, deliveries and sales over the day" padded={false}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-200 border-collapse">
+          <thead className="bg-surface-muted">
+            <tr>
+              <th scope="col" className={head}>
+                Fuel
+              </th>
+              {['Opening', 'Delivered', 'Sold', 'Closing', 'Difference'].map((h) => (
+                <th key={h} scope="col" className={cx(head, right)}>
+                  {h}
+                </th>
+              ))}
+              <th scope="col" className={head}>
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {tanks.map((t) => {
+              const review = t.outcome === 'review';
+              const cell = cx(cellBase, review && 'bg-danger-tint');
+              const o = TANK_OUTCOME[t.outcome] ?? TANK_OUTCOME.matched;
+              const name = productName(t.product);
+              const short = t.difference !== null && t.difference <= -0.05;
+              return (
+                <Fragment key={t.product}>
+                  <tr>
+                    <th scope="row" className={cx(cell, 'text-left')}>
+                      <span className="flex items-center gap-2.5 text-14 font-semibold whitespace-nowrap text-text">
+                        <ProductDot product={t.product} />
+                        {name}
+                      </span>
+                    </th>
+                    <td className={cx(cell, right, 'font-mono text-13 text-text-secondary')}>{meter(t.opening)}</td>
+                    <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
+                      {formatMeter(t.delivered, t.unit)}
+                    </td>
+                    <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
+                      {formatMeter(t.sold, t.unit)}
+                    </td>
+                    <td className={cx(cell, right, 'font-mono text-13 text-text-secondary')}>
+                      {t.closing === null ? 'Not read' : meter(t.closing)}
+                    </td>
+                    <td
+                      className={cx(
+                        cell,
+                        right,
+                        'font-mono text-13 font-semibold whitespace-nowrap',
+                        short && review ? 'text-danger' : 'text-text',
+                      )}
+                    >
+                      {t.difference === null ? 'Unknown' : gapText(t.difference, t.unit)}
+                    </td>
+                    <td className={cell}>
+                      <span className="flex flex-col items-start gap-1">
+                        <StatusChip tone={o.tone}>{o.label}</StatusChip>
+                        {review && t.review_reason ? (
+                          <span className="text-12 whitespace-nowrap text-text-secondary">{t.review_reason}</span>
+                        ) : null}
+                      </span>
+                    </td>
+                  </tr>
+                  {t.restocks.length ? (
+                    <tr>
+                      <td colSpan={7} className="px-5 pb-3 text-13 text-text-secondary">
+                        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                          {t.restocks.map((r) => (
+                            <li key={r.id}>{restockLine(r)}</li>
+                          ))}
+                        </ul>
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="m-0 border-t border-border px-5 py-3 text-12 text-text-muted">
+        Pumps of one fuel share its tank, so fuel is checked here rather than pump by pump. Short means fuel left the
+        tank without a sale. A restock&apos;s own jump is shown on its line, not in the difference.
+      </p>
     </Panel>
   );
 }
@@ -411,24 +520,14 @@ export function ShiftPanel({
   loading,
   error,
   onRetry,
-  tanks = {},
 }: {
   line: PumpLine;
   data: PumpShifts | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  /**
-   * Each shift's fuel tanks, by shift id (see useShiftTanks). A shift read per
-   * fuel shows its tanks under the table; one read pump by pump shows its meter only.
-   */
-  tanks?: Record<string, ShiftTank[] | null>;
 }) {
   const label = pointLabel(line.pumpNumber, line.productType, line);
-  const fuels = pumpProducts(line);
-  const tankOf = (shiftId: string | null) =>
-    (shiftId ? (tanks[shiftId] ?? null) : null)?.filter((t) => fuels.includes(t.product)) ?? null;
-  const tanked = (data?.shifts ?? []).filter((s) => tankOf(s.shiftId)?.length);
   const gap = line.volumeDifference;
   const meta =
     line.reviewReason === 'variance' && gap !== null && gap < 0
@@ -493,7 +592,7 @@ export function ShiftPanel({
                     </th>
                     <td className={cx(shiftCell, right, 'font-mono text-13 text-text')}>
                       {s.meteredQuantity === null
-                        ? tankOf(s.shiftId)?.length
+                        ? line.measuredBy === 'tank'
                           ? 'Read per tank'
                           : 'No reading'
                         : formatMeter(s.meteredQuantity, data.unit)}
@@ -518,23 +617,6 @@ export function ShiftPanel({
           </table>
         </div>
       )}
-      {data && tanked.length ? (
-        <div className="flex flex-col gap-4 border-t border-border px-5 py-4">
-          {tanked.map((s) => (
-            <section key={s.shiftId} className="flex flex-col gap-2.5">
-              <h3 className="m-0 text-14 font-semibold text-text">
-                {[
-                  s.attendant?.name ? `Tanks in ${s.attendant.name}’s shift` : 'Tanks in this shift',
-                  s.startedAt ? `${clock(s.startedAt)} to ${s.shiftOpen ? 'now' : s.endedAt ? clock(s.endedAt) : 'now'}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </h3>
-              <ShiftTankBlock tanks={tankOf(s.shiftId)!} />
-            </section>
-          ))}
-        </div>
-      ) : null}
     </Panel>
   );
 }

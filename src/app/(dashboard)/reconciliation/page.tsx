@@ -14,10 +14,10 @@ import {
   PumpTable,
   ResolvePanel,
   ShiftPanel,
+  TankTable,
   expectedNote,
 } from '@/components/reconciliation/views';
 import { ChargingSection } from '@/components/reconciliation/charging';
-import { useShiftTanks } from '@/components/shifts/tank';
 import {
   decide,
   generateReport,
@@ -113,10 +113,10 @@ function ReconciliationView() {
     };
   }, [shiftKey, stationId, date, line]);
   const shiftData = shifts?.key === shiftKey ? shifts : null;
-  // A fuel pump's shifts read per fuel show the shift's tanks; a charger's are read per charger, as before.
-  const shiftIds =
-    line?.unit === 'L' ? (shiftData?.data?.shifts ?? []).flatMap((s) => (s.shiftId ? [s.shiftId] : [])) : [];
-  const shiftTanks = useShiftTanks(shiftIds);
+  // A day the station read its fuel by tank: one line per fuel, for review only (decisions are per pump).
+  const tanks = report?.tank ?? [];
+  const tankGap = tanks.reduce((sum, t) => sum + (t.difference ?? 0), 0);
+  const tanksInReview = tanks.filter((t) => t.outcome === 'review').length;
 
   const pickDate = (d: string) => {
     setDate(d);
@@ -294,16 +294,33 @@ function ReconciliationView() {
                 good: report.difference >= 0,
               }}
             />
-            <KpiTile
-              label="Meter variance"
-              icon={Fuel}
-              value={`${report.volumeDifference.liters < 0 ? '−' : report.volumeDifference.liters > 0 ? '+' : ''}${Math.abs(report.volumeDifference.liters).toFixed(1)}`}
-              suffix="L"
-              delta={{
-                text: `Tolerance ±${report.tolerance} L per pump${report.volumeDifference.kwh ? ` · ${formatMeter(report.volumeDifference.kwh, 'KWH')}` : ''}`,
-                direction: 'flat',
-              }}
-            />
+            {tanks.length ? (
+              // A day read by tank: the fuel's gap is the tanks', the meters having no readings.
+              <KpiTile
+                label="Tank difference"
+                icon={Fuel}
+                valueTone={tankGap < -0.05 && tanksInReview ? 'danger' : undefined}
+                value={`${tankGap <= -0.05 ? '−' : tankGap >= 0.05 ? '+' : ''}${Math.abs(tankGap).toFixed(1)}`}
+                suffix="L"
+                delta={{
+                  text: tanksInReview
+                    ? `${tanksInReview} ${tanksInReview === 1 ? 'tank' : 'tanks'} to review`
+                    : `${tanks.length} ${tanks.length === 1 ? 'tank' : 'tanks'} within tolerance`,
+                  direction: 'flat',
+                }}
+              />
+            ) : (
+              <KpiTile
+                label="Meter variance"
+                icon={Fuel}
+                value={`${report.volumeDifference.liters < 0 ? '−' : report.volumeDifference.liters > 0 ? '+' : ''}${Math.abs(report.volumeDifference.liters).toFixed(1)}`}
+                suffix="L"
+                delta={{
+                  text: `Tolerance ±${report.tolerance} L per pump${report.volumeDifference.kwh ? ` · ${formatMeter(report.volumeDifference.kwh, 'KWH')}` : ''}`,
+                  direction: 'flat',
+                }}
+              />
+            )}
           </section>
 
           <Tabs
@@ -314,7 +331,14 @@ function ReconciliationView() {
               {
                 key: 'pump',
                 label: 'By pump',
-                children: <PumpTable report={report} selected={line?.pumpId ?? null} onSelect={setSelected} />,
+                children: tanks.length ? (
+                  <div className="flex flex-col gap-4">
+                    <TankTable tanks={tanks} />
+                    <PumpTable report={report} selected={line?.pumpId ?? null} onSelect={setSelected} />
+                  </div>
+                ) : (
+                  <PumpTable report={report} selected={line?.pumpId ?? null} onSelect={setSelected} />
+                ),
               },
               { key: 'attendant', label: 'By attendant', children: <AttendantTable report={report} /> },
               { key: 'payment', label: 'By payment', children: <PaymentTable report={report} /> },
@@ -330,7 +354,6 @@ function ReconciliationView() {
                 loading={!shiftData}
                 error={shiftData?.error ?? null}
                 onRetry={() => setShifts(null)}
-                tanks={shiftTanks}
               />
               <ResolvePanel
                 key={line.pumpId}

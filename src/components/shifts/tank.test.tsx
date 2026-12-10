@@ -1,13 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
-import type { PumpLine, PumpShifts } from '@/components/reconciliation/types';
+import { render, screen, within } from '@testing-library/react';
 import type { ShiftTank } from '@/types';
 
 const get = vi.fn();
 vi.mock('@/lib/api', () => ({ default: { get: (...a: unknown[]) => get(...a), post: vi.fn(), patch: vi.fn() } }));
 
 const { ShiftTankBlock, restockLine, useShiftTanks } = await import('./tank');
-const { ShiftPanel } = await import('@/components/reconciliation/views');
 
 beforeEach(() => get.mockReset());
 
@@ -91,79 +89,5 @@ describe('useShiftTanks', () => {
     expect(screen.getByText('new:loading old:loading gone:loading')).toBeTruthy();
     expect(await screen.findByText('new:2 old:none gone:none')).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/shifts/new/summary');
-  });
-});
-
-describe('ShiftPanel with tanks', () => {
-  const line: PumpLine = {
-    pumpId: 'p1',
-    pumpNumber: 1,
-    productType: 'GASOLINE',
-    unit: 'L',
-    quantity: 62,
-    expectedRevenue: 0,
-    expectedBasis: 'sales',
-    recordedRevenue: 101246,
-    difference: 0,
-    outcome: 'matched',
-    reviewReason: null,
-    openingReading: null,
-    closingReading: null,
-    meteredQuantity: null,
-    volumeDifference: null,
-    readingsComplete: false,
-    outOfService: false,
-    resolution: null,
-  };
-  const shift = (id: string, name: string, metered: number | null): PumpShifts['shifts'][number] => ({
-    shiftId: id,
-    attendant: { id: `a-${id}`, name },
-    startedAt: '2026-12-10T04:00:00Z',
-    endedAt: '2026-12-10T12:00:00Z',
-    shiftOpen: false,
-    openingReading: metered === null ? null : 12450.5,
-    closingReading: metered === null ? null : 12450.5 + metered,
-    meteredQuantity: metered,
-    recordedQuantity: 62,
-    sales: 3,
-    recordedRevenue: 101246,
-    volumeDifference: metered === null ? null : metered - 62,
-    readingsComplete: metered !== null,
-  });
-  const data: PumpShifts = {
-    pumpId: 'p1',
-    pumpNumber: 1,
-    label: 'Pump 1',
-    unit: 'L',
-    date: '2026-12-10',
-    shifts: [shift('new', 'Aline Uwase', null), shift('old', 'Jean Paul Habimana', 62.4)],
-  };
-
-  it("shows a per-fuel shift's tank for the pump's own fuel, and keeps a legacy shift's meter", () => {
-    render(
-      <ShiftPanel
-        line={line}
-        data={data}
-        loading={false}
-        error={null}
-        onRetry={vi.fn()}
-        tanks={{ new: [gasoline(), diesel()], old: null }}
-      />,
-    );
-    const rows = screen.getAllByRole('row');
-    expect(rows[1].textContent).toContain('Read per tank');
-    expect(rows[2].textContent).toContain('62.4 L');
-    expect(rows[2].textContent).not.toContain('Read per tank');
-    expect(screen.getByText('Tanks in Aline Uwase’s shift · 06:00 to 14:00')).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Gasoline tank' })).toBeTruthy();
-    // A gasoline pump: the diesel tank is not its own.
-    expect(screen.queryByRole('region', { name: 'Diesel tank' })).toBeNull();
-    expect(screen.queryByText(/Jean Paul Habimana’s shift/)).toBeNull();
-  });
-
-  it('is unchanged for shifts with no tank data', async () => {
-    render(<ShiftPanel line={line} data={data} loading={false} error={null} onRetry={vi.fn()} />);
-    await waitFor(() => expect(screen.getAllByRole('row')[1].textContent).toContain('No reading'));
-    expect(screen.queryByText(/^Tanks in/)).toBeNull();
   });
 });
