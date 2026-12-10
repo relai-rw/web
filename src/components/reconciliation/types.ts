@@ -1,4 +1,5 @@
 import api from '@/lib/api';
+import type { ShiftTankRestock, TankProduct } from '@/types';
 
 export interface Decision {
   id: string;
@@ -35,6 +36,28 @@ export interface PumpLine {
   readingsComplete: boolean;
   outOfService: boolean;
   resolution: Decision | null;
+  /**
+   * How its fuel was checked: by its own meter, or by the station's tank on a
+   * day read per fuel (see Report.tank), when the meter fields are null.
+   * Absent on older reports: meter.
+   */
+  measuredBy?: 'meter' | 'tank';
+}
+
+/** One fuel's tank over the report day, on a day the station read its fuel by tank. */
+export interface ReportTank {
+  product: TankProduct;
+  unit: 'L';
+  opening: number | null;
+  closing: number | null;
+  sold: number;
+  delivered: number;
+  /** The day's readings against what sales explain. Negative means fuel left the tank without a sale. */
+  difference: number | null;
+  outcome: 'review' | 'matched';
+  /** "Gasoline 38 L short", when in review. */
+  review_reason: string | null;
+  restocks: ShiftTankRestock[];
 }
 
 /** GET /reconciliation/:stationId/:date */
@@ -48,6 +71,8 @@ export interface Report {
   expectedBasis: 'metered' | 'sales' | 'mixed';
   status: 'BALANCED' | 'DISCREPANCY';
   pumpBreakdown: PumpLine[];
+  /** One line per fuel on a day read by tank; empty (or absent, on older reports) on a day read pump by pump. */
+  tank?: ReportTank[];
   /**
    * prepaid: paid before the sale (a balance or a prepaid voucher). onAccount: billed
    * after it, on an invoice (INVOICE). Neither is cash in the till.

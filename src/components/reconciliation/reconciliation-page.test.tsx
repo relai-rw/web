@@ -81,6 +81,45 @@ describe('Reconciliation page', () => {
     await vi.waitFor(() => expect(page()).toContain('Last run 12:31'));
   });
 
+  it('on a day read by tank, shows the tanks and their difference; an older day keeps the meter variance', async () => {
+    search = new URLSearchParams('date=2026-11-18');
+    serve({
+      '2026-11-18': {
+        ...report('2026-11-18', '2026-11-18T22:00:00Z'),
+        expectedBasis: 'sales',
+        status: 'DISCREPANCY',
+        tank: [
+          {
+            product: 'GASOLINE',
+            unit: 'L',
+            opening: 2000,
+            closing: 1900,
+            sold: 62,
+            delivered: 0,
+            difference: -38,
+            outcome: 'review',
+            review_reason: 'Gasoline 38 L short',
+            restocks: [],
+          },
+        ],
+      },
+      '2026-11-17': report('2026-11-17', '2026-11-17T22:00:00Z'),
+    });
+    const { unmount } = render(<ReconciliationPage />);
+    expect(await screen.findByText('By tank')).toBeTruthy();
+    expect(page()).toContain('Tank difference');
+    expect(page()).toContain('1 tank to review');
+    expect(page()).toContain('Gasoline 38 L short');
+    expect(page()).toContain('Recorded sales; fuel checked by tank');
+    expect(page()).not.toContain('Meter variance');
+    unmount();
+
+    search = new URLSearchParams('date=2026-11-17');
+    render(<ReconciliationPage />);
+    expect(await screen.findByText('Meter variance')).toBeTruthy();
+    expect(screen.queryByText('By tank')).toBeNull();
+  });
+
   it('gives the day and time of a run on another day, and no "so far" for a finished day', async () => {
     search = new URLSearchParams('date=2026-11-18');
     // Built by the midnight run that closed the 18th: 00:00 on the 19th in Kigali.

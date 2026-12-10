@@ -288,3 +288,66 @@ export interface PaginatedResponse<T> {
   limit: number;
   totalPages: number;
 }
+
+/* ------------------------------------------------------------------ Tanks */
+
+/**
+ * The fuels read as a tank: every pump of one fuel at a station draws from one
+ * tank and shows the litres left in it, which go down with each sale.
+ */
+export type TankProduct = FuelType;
+
+/** Where a tank reading came from; null on rows from before tank readings means a manager's count. */
+export type TankReadingSource = 'manager' | 'shift_opening' | 'shift_closing' | 'restock_before' | 'restock_after';
+
+/** One fuel's tank reading taken during a shift (GET /shifts/:id/summary, tank_readings). */
+export interface TankReading {
+  id: string;
+  product: TankProduct;
+  unit: 'L';
+  reading: number;
+  occurred_at: string;
+  source: 'shift_opening' | 'shift_closing' | 'restock_after';
+  /** The level expected just before it, from the previous reading, deliveries and sales; null without one. */
+  expected: number | null;
+  /** reading − expected. Negative means fuel left the tank without a sale. */
+  difference: number | null;
+}
+
+/** A restock inside a shift, as its summary shows it. */
+export interface ShiftTankRestock {
+  id: string;
+  reading_before: number;
+  delivered_quantity: number | null;
+  reading_after: number | null;
+  /** reading_after − reading_before: what really went in. */
+  received: number | null;
+  /** received − delivered_quantity: against the delivery note. */
+  note_difference: number | null;
+}
+
+/** One fuel over a shift (GET /shifts/:id/summary, tank). */
+export interface ShiftTank {
+  product: TankProduct;
+  unit: 'L';
+  opening: number | null;
+  closing: number | null;
+  /** The station's sales of this fuel during the shift. */
+  sold: number;
+  delivered: number;
+  /** opening + delivered − sold, restocks allowed for. */
+  expected_closing: number | null;
+  /** The readings' differences in the shift. Negative means fuel left the tank without a sale. */
+  difference: number | null;
+  closing_status: 'RECORDED' | 'MISSING' | 'MISSING_AUTO_CLOSED';
+  restocks: ShiftTankRestock[];
+}
+
+/**
+ * The part of GET /shifts/:id/summary about tanks. A shift from before tank
+ * readings has none (absent or empty): it was read pump by pump.
+ */
+export interface ShiftTankSummary {
+  tank_readings?: TankReading[];
+  tank?: ShiftTank[];
+}

@@ -24,6 +24,7 @@ import { kigaliWindow } from '@/lib/kigali';
 import { cx } from '@/lib/cx';
 import { formatMeter, isEvProductType } from '@/lib/product-types';
 import { formatRwandaPhone, isValidRwandaPhone, normalizeRwandaPhone } from '@/lib/phone';
+import { ShiftTankBlock, useShiftTanks } from '@/components/shifts/tank';
 import { addAttendant, getAttendantSummary, unlockPin, updateAttendant, type RosterRow, type Summary } from './data';
 
 const STATUS: Record<RosterRow['status'], { label: string; tone: StatusTone; icon: LucideIcon }> = {
@@ -406,6 +407,10 @@ export function AttendantDrawer({
     };
   }, [row, days, key, stationId]);
   const current = summary?.key === key ? summary : null;
+  // The open shift's fuel tanks, when it was read per fuel; a shift read pump by pump has none.
+  const openShiftId = row?.openShift?.id ?? null;
+  const shiftTanks = useShiftTanks(openShiftId ? [openShiftId] : []);
+  const tanks = openShiftId ? shiftTanks[openShiftId] : null;
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
     setSaving(true);
@@ -549,6 +554,13 @@ export function AttendantDrawer({
               </Button>
             </div>
           </form>
+        ) : null}
+
+        {tanks?.length ? (
+          <section aria-label="This shift's tanks" className="flex flex-col gap-3 border-t border-border pt-5">
+            <h3 className="m-0 text-15 font-semibold text-text">This shift&apos;s tanks</h3>
+            <ShiftTankBlock tanks={tanks} />
+          </section>
         ) : null}
 
         <section aria-label="Sales" className="flex flex-col gap-3 border-t border-border pt-5">

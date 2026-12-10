@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { PaymentTable, PumpTable, ResolvePanel, expectedNote, paymentMeta } from './views';
-import type { PumpLine, PumpShifts, Report } from './types';
+import { PaymentTable, PumpTable, ResolvePanel, ShiftPanel, TankTable, expectedNote, paymentMeta } from './views';
+import type { PumpLine, PumpShifts, Report, ReportTank } from './types';
 
 const line = (over: Partial<PumpLine>): PumpLine => ({
   pumpId: 'p1',
@@ -238,5 +238,101 @@ describe('expectedNote', () => {
     expect(expectedNote({ expectedBasis: 'metered' })).toBe('Metered volume × price in force');
     expect(expectedNote({ expectedBasis: 'metered', discounts: { ...discounts, total: 0 } })).toBe('Metered volume × price in force');
     expect(expectedNote({ expectedBasis: 'sales', discounts })).toBe('Recorded sales: meter readings incomplete');
+  });
+});
+
+describe('a day read by tank', () => {
+  const tankLine = line({
+    expectedBasis: 'sales',
+    openingReading: null,
+    closingReading: null,
+    meteredQuantity: null,
+    volumeDifference: null,
+    readingsComplete: false,
+    measuredBy: 'tank',
+  });
+  const gasoline: ReportTank = {
+    product: 'GASOLINE',
+    unit: 'L',
+    opening: 2000,
+    closing: 9100,
+    sold: 62,
+    delivered: 8000,
+    difference: -38,
+    outcome: 'review',
+    review_reason: 'Gasoline 38 L short',
+    restocks: [
+      { id: 'r1', reading_before: 1200, delivered_quantity: 8000, reading_after: 9162, received: 7962, note_difference: -38 },
+    ],
+  };
+  const diesel: ReportTank = {
+    product: 'DIESEL',
+    unit: 'L',
+    opening: 3000,
+    closing: null,
+    sold: 140,
+    delivered: 0,
+    difference: null,
+    outcome: 'matched',
+    review_reason: null,
+    restocks: [],
+  };
+
+  it('shows each tank from opening to closing, its gap in words, and its restocks, with nothing to decide', () => {
+    render(<TankTable tanks={[gasoline, diesel]} />);
+    const [, g, restock, d] = screen.getAllByRole('row');
+    for (const text of ['2,000.0', '8,000.0 L', '62.0 L', '9,100.0', 'Review', 'Gasoline 38 L short']) {
+      expect(g.textContent).toContain(text);
+    }
+    expect(within(g).getByText('38.0 L short').className).toContain('text-danger');
+    expect(restock.textContent).toBe(
+      'Restock: 1,200.0 L before, 8,000.0 L on the delivery note, 9,162.0 L after. 7,962.0 L went in, 38.0 L short of the note.',
+    );
+    expect(d.textContent).toContain('Not read');
+    expect(d.textContent).toContain('Unknown');
+    expect(d.textContent).toContain('Matched');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('says a fuel pump was read per tank, where an old report shows a dash', () => {
+    render(<PumpTable report={{ ...report([tankLine]), tank: [gasoline] }} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getAllByRole('row')[1].textContent).toContain('Read per tank');
+  });
+
+  it("says so in a tank-day pump's shifts too, and keeps an old day's 'No reading'", () => {
+    const shifts: PumpShifts = {
+      pumpId: 'p1',
+      pumpNumber: 1,
+      label: 'Pump 1',
+      unit: 'L',
+      date: '2026-12-10',
+      shifts: [
+        {
+          shiftId: 'sh1',
+          attendant: { id: 'a1', name: 'Aline Uwase' },
+          startedAt: '2026-12-10T04:00:00Z',
+          endedAt: '2026-12-10T12:00:00Z',
+          shiftOpen: false,
+          openingReading: null,
+          closingReading: null,
+          meteredQuantity: null,
+          recordedQuantity: 62,
+          sales: 3,
+          recordedRevenue: 101246,
+          volumeDifference: null,
+          readingsComplete: false,
+        },
+      ],
+    };
+    const { unmount } = render(<ShiftPanel line={tankLine} data={shifts} loading={false} error={null} onRetry={vi.fn()} />);
+    expect(screen.getAllByRole('row')[1].textContent).toContain('Read per tank');
+    unmount();
+    render(<ShiftPanel line={line({ meteredQuantity: null })} data={shifts} loading={false} error={null} onRetry={vi.fn()} />);
+    expect(screen.getAllByRole('row')[1].textContent).toContain('No reading');
+  });
+
+  it('notes that expected revenue is recorded sales, the fuel being checked by tank', () => {
+    expect(expectedNote({ expectedBasis: 'sales', tank: [gasoline] })).toBe('Recorded sales; fuel checked by tank');
+    expect(expectedNote({ expectedBasis: 'sales', tank: [] })).toBe('Recorded sales: meter readings incomplete');
   });
 });
