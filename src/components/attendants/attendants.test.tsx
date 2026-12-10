@@ -5,9 +5,10 @@ import { formatRwandaPhone, isValidRwandaPhone, normalizeRwandaPhone } from '@/l
 import type { RosterRow } from './data';
 
 const post = vi.fn();
-vi.mock('@/lib/api', () => ({ default: { post: (...a: unknown[]) => post(...a), get: vi.fn(), patch: vi.fn() } }));
+const get = vi.fn();
+vi.mock('@/lib/api', () => ({ default: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), patch: vi.fn() } }));
 
-const { AddAttendantDrawer, RosterTable, pointsLabel, shiftLabel, varianceLabel } = await import('./views');
+const { AddAttendantDrawer, AttendantDrawer, RosterTable, pointsLabel, shiftLabel, varianceLabel } = await import('./views');
 
 const row = (over: Partial<RosterRow> = {}): RosterRow => ({
   id: 'a',
@@ -82,6 +83,49 @@ describe('RosterTable', () => {
     rerender(<RosterTable rows={[r]} onOpen={onOpen} />);
     await userEvent.click(screen.getByRole('button', { name: 'Actions for Aline Uwase' }));
     expect(screen.queryByText('Edit name or phone')).toBeNull();
+  });
+});
+
+describe('AttendantDrawer', () => {
+  const summary = { sales: 3, revenue: 101246, liters: 62, kwh: 0, pending: 0, voided: 0 };
+  const onShift = row({ status: 'on_shift', openShift: { id: 'sh1', startedAt: '2026-12-10T04:00:00Z', points: [] } });
+
+  it("shows the open shift's tanks when it was read per fuel", async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === '/shifts/sh1/summary') {
+        return {
+          data: {
+            tank: [
+              {
+                product: 'GASOLINE',
+                unit: 'L',
+                opening: 2000,
+                closing: null,
+                sold: 62,
+                delivered: 0,
+                expected_closing: 1938,
+                difference: -38,
+                closing_status: 'MISSING',
+                restocks: [],
+              },
+            ],
+          },
+        };
+      }
+      return { data: summary };
+    });
+    render(<AttendantDrawer row={onShift} stationId="s1" canManage onClose={vi.fn()} onChanged={vi.fn()} />);
+    const tanks = await screen.findByRole('region', { name: "This shift's tanks" });
+    expect(tanks.textContent).toContain('Gasoline tank');
+    expect(tanks.textContent).toContain('38.0 L short');
+    expect(get).toHaveBeenCalledWith('/shifts/sh1/summary');
+  });
+
+  it('shows no tanks for a shift read pump by pump', async () => {
+    get.mockImplementation(async (url: string) => ({ data: url === '/shifts/sh1/summary' ? { totals: {} } : summary }));
+    render(<AttendantDrawer row={onShift} stationId="s1" canManage onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(await screen.findByText('RWF 101,246')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: "This shift's tanks" })).toBeNull();
   });
 });
 
