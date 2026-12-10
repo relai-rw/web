@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Drawer, Dropdown, Input, InputNumber, Modal, Segmented, Select } from 'antd';
 import {
   ArrowRight,
@@ -34,6 +34,8 @@ import {
 } from '@/lib/product-types';
 import type { ProductType } from '@/types';
 import { ProductTags } from './ProductTags';
+import { ProductDot } from '@/components/stock/views';
+import { stockName, type TankLevel } from '@/components/stock/data';
 import {
   addPoint,
   endMaintenance,
@@ -117,11 +119,18 @@ export function PointCard({
   onStart,
   onEnd,
   onLog,
+  tanks,
 }: {
   point: Point;
   now: number;
   /** The station's prices in force by product, for a dual pump's second price. */
   prices?: Partial<Record<string, number | null>>;
+  /**
+   * The station's fuel tanks (GET /stock/:stationId/tank). A fuel pump shows the
+   * litres left in its fuel's tank, which every pump of that fuel shares; without
+   * them (an API from before tanks) it shows its own last reading.
+   */
+  tanks?: TankLevel[] | null;
   canManage: boolean;
   onReport: () => void;
   onStart: () => void;
@@ -175,7 +184,7 @@ export function PointCard({
       <dl className="m-0 grid grid-cols-3 gap-3 border-t border-border pt-3.5">
         {(
           [
-            ['Totaliser', point.last_reading === null ? '—' : one(point.last_reading)],
+            tankCell(point, tanks) ?? ['Totaliser', point.last_reading === null ? '—' : one(point.last_reading)],
             ['Revenue', num(point.today.revenue)],
             ['Last sale', lastSale(point.last_sale_at, now)],
           ] as const
@@ -213,6 +222,34 @@ export function PointCard({
       </div>
     </article>
   );
+}
+
+/** A tank's litres as the card shows them: "1,980.0", "−12.0", or "Unknown" before it was read. */
+export const tankText = (t: TankLevel | undefined) =>
+  !t || t.level === null ? 'Unknown' : `${t.level < 0 ? '−' : ''}${one(Math.abs(t.level))}`;
+
+/**
+ * A fuel pump's "Tank" cell: the litres left in its fuel's tank, one line per
+ * fuel on a dual pump. Null for a charger, or when the tanks are not known.
+ */
+export function tankCell(point: Point, tanks: TankLevel[] | null | undefined): readonly [string, ReactNode] | null {
+  if (point.kind !== 'pump' || !tanks) return null;
+  const fuels = pumpProducts(point).filter((p) => p === 'GASOLINE' || p === 'DIESEL');
+  if (fuels.length === 0) return null;
+  const find = (p: string) => tanks.find((t) => t.product === p);
+  if (fuels.length === 1) return ['Tank', tankText(find(fuels[0]))] as const;
+  return [
+    'Tanks',
+    <span key="tanks" className="flex flex-col gap-0.5">
+      {fuels.map((p) => (
+        <span key={p} className="flex items-center gap-1.5">
+          <ProductDot product={p} />
+          <span className="sr-only">{`${stockName(p)} `}</span>
+          {tankText(find(p))}
+        </span>
+      ))}
+    </span>,
+  ] as const;
 }
 
 /** A closed maintenance banner stays closed until the point is taken out of service again. */

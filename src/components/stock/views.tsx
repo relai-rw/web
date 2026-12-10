@@ -22,6 +22,7 @@ import {
   recordDelivery,
   removeEntry,
   signedQty,
+  sourceLabel,
   stockColor,
   stockName,
   stockSubline,
@@ -33,6 +34,7 @@ import {
   type StockKind,
   type StockLevel,
   type StockProduct,
+  type StockUnit,
   NOTE_MAX,
   REFERENCE_MAX,
   SUPPLIER_MAX,
@@ -211,7 +213,7 @@ function ProductPicker({
   );
 }
 
-function DrawerFooter({
+export function DrawerFooter({
   form,
   label,
   icon,
@@ -272,7 +274,6 @@ export function DeliveryDrawer({
   const set = (patch: Partial<DeliveryDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const unit = stockUnit(draft.product);
   const ev = unit === 'KWH';
-  const per = formatCostPerUnit(parseCost(draft.cost), parseQuantity(draft.quantity), unit);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -321,45 +322,66 @@ export function DeliveryDrawer({
             error={problems.wall}
           />
         </div>
-        <TextField
-          label="Supplier · optional"
-          value={draft.supplier}
-          onChange={(e) => set({ supplier: e.target.value })}
-          maxLength={SUPPLIER_MAX}
-          autoComplete="off"
-        />
-        <TextField
-          label={ev ? 'Receipt number · optional' : 'Delivery note number · optional'}
-          value={draft.reference}
-          onChange={(e) => set({ reference: e.target.value })}
-          maxLength={REFERENCE_MAX}
-          mono
-          autoComplete="off"
-        />
-        <TextField
-          label="Total cost, RWF · optional"
-          value={draft.cost}
-          onChange={(e) => set({ cost: e.target.value })}
-          error={problems.cost}
-          hint={
-            <span aria-live="polite">
-              {per ? `${per}.` : `With the quantity, this gives the cost per ${perUnit(unit)}.`} Only managers see costs.
-            </span>
-          }
-          inputMode="numeric"
-          mono
-          autoComplete="off"
-        />
-        <TextField
-          label="Note · optional"
-          value={draft.note}
-          onChange={(e) => set({ note: e.target.value })}
-          placeholder={ev ? 'For example: meter reading on arrival' : 'For example: short by 40 L against the note'}
-          maxLength={NOTE_MAX}
-          autoComplete="off"
-        />
+        <DeliveryDetails draft={draft} unit={unit} problems={problems} onChange={set} />
       </form>
     </SidePanel>
+  );
+}
+
+/** A delivery's supplier, note number, cost and note: the same for any delivery and a restock's. */
+export function DeliveryDetails({
+  draft,
+  unit,
+  problems,
+  onChange,
+}: {
+  draft: Pick<DeliveryDraft, 'quantity' | 'supplier' | 'reference' | 'cost' | 'note'>;
+  unit: StockUnit;
+  problems: Problems;
+  onChange: (patch: Partial<Pick<DeliveryDraft, 'supplier' | 'reference' | 'cost' | 'note'>>) => void;
+}) {
+  const ev = unit === 'KWH';
+  const per = formatCostPerUnit(parseCost(draft.cost), parseQuantity(draft.quantity), unit);
+  return (
+    <>
+      <TextField
+        label="Supplier · optional"
+        value={draft.supplier}
+        onChange={(e) => onChange({ supplier: e.target.value })}
+        maxLength={SUPPLIER_MAX}
+        autoComplete="off"
+      />
+      <TextField
+        label={ev ? 'Receipt number · optional' : 'Delivery note number · optional'}
+        value={draft.reference}
+        onChange={(e) => onChange({ reference: e.target.value })}
+        maxLength={REFERENCE_MAX}
+        mono
+        autoComplete="off"
+      />
+      <TextField
+        label="Total cost, RWF · optional"
+        value={draft.cost}
+        onChange={(e) => onChange({ cost: e.target.value })}
+        error={problems.cost}
+        hint={
+          <span aria-live="polite">
+            {per ? `${per}.` : `With the quantity, this gives the cost per ${perUnit(unit)}.`} Only managers see costs.
+          </span>
+        }
+        inputMode="numeric"
+        mono
+        autoComplete="off"
+      />
+      <TextField
+        label="Note · optional"
+        value={draft.note}
+        onChange={(e) => onChange({ note: e.target.value })}
+        placeholder={ev ? 'For example: meter reading on arrival' : 'For example: short by 40 L against the note'}
+        maxLength={NOTE_MAX}
+        autoComplete="off"
+      />
+    </>
   );
 }
 
@@ -571,6 +593,9 @@ export function EntriesTable({
                     <k.icon size={14} aria-hidden className="shrink-0 text-text-muted" />
                     {k.label}
                   </span>
+                  {r.kind === 'count' && r.source && r.source !== 'manager' ? (
+                    <p className="m-0 mt-1 text-12 whitespace-nowrap text-text-secondary">{sourceLabel(r.source)}</p>
+                  ) : null}
                   {r.note ? <p className="m-0 mt-1 max-w-36 text-12 text-text-muted">{r.note}</p> : null}
                 </td>
                 <td className={cx(cell, 'text-right font-mono text-13 font-semibold whitespace-nowrap text-text')}>

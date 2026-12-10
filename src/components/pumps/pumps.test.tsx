@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Point } from './data';
+import type { TankLevel } from '@/components/stock/data';
 
 const post = vi.fn();
 const get = vi.fn();
 vi.mock('@/lib/api', () => ({ default: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), patch: vi.fn() } }));
 
-const { AddPointModal, MaintenanceBanners, PointCard, PumpProductField, lastSale, pointMeta, sinceLabel } = await import('./views');
+const { AddPointModal, MaintenanceBanners, PointCard, PumpProductField, lastSale, pointMeta, sinceLabel, tankCell } = await import('./views');
 
 const point = (over: Partial<Point> = {}): Point => ({
   id: 'p1',
@@ -57,6 +58,33 @@ describe('pump cards', () => {
     expect(card.textContent).toContain('512.0');
     expect(card.textContent).toContain('12,962.9');
     expect(card.textContent).toContain('11:32');
+  });
+
+  it("shows a fuel pump's tank, shared by its fuel's pumps, instead of its own reading", () => {
+    const tanks: TankLevel[] = [
+      { product: 'GASOLINE', unit: 'L', level: 1980, last_reading: null, sold_since_reading: 20, delivered_since_reading: 0, restock: null },
+      { product: 'DIESEL', unit: 'L', level: null, last_reading: null, sold_since_reading: null, delivered_since_reading: null, restock: null },
+    ];
+    const props = { now: Date.parse('2026-11-21T10:00:00Z'), canManage: true, onReport: vi.fn(), onStart: vi.fn(), onEnd: vi.fn(), onLog: vi.fn(), tanks };
+    const { unmount } = render(<PointCard point={point()} {...props} />);
+    let card = screen.getByRole('article', { name: 'Pump 1' });
+    expect(card.textContent).toContain('Tank');
+    expect(card.textContent).toContain('1,980.0');
+    expect(card.textContent).not.toContain('12,962.9');
+    unmount();
+
+    render(<PointCard point={point({ id: 'p2', pump_number: 2, product_types: ['GASOLINE', 'DIESEL'] })} {...props} />);
+    card = screen.getByRole('article', { name: 'Pump 2' });
+    expect(card.textContent).toContain('Tanks');
+    expect(card.textContent).toContain('Gasoline 1,980.0');
+    expect(card.textContent).toContain('Diesel Unknown');
+  });
+
+  it("keeps a charger's own meter reading", () => {
+    const charger = point({ kind: 'charger', product_type: 'EV_DC_FAST', unit: 'KWH', connector_type: 'CCS', power_kw: 60, last_reading: 812.4 });
+    expect(tankCell(charger, [])).toBeNull();
+    expect(tankCell(point(), null)).toBeNull();
+    expect(tankCell(point(), [])).toEqual(['Tank', 'Unknown']);
   });
 
   it('offers maintenance to managers only, and the way back when it is out', async () => {

@@ -11,7 +11,8 @@ import { readStoredToken } from './stored-session';
  *  - lost: no more live updates until the tab reconnects; poll faster.
  */
 export type LiveReason = 'subscribed' | 'changed' | 'lost';
-export type LiveListener = (reason: LiveReason) => void;
+/** `topic` comes with a change: what changed, such as "chargers" or "stock". */
+export type LiveListener = (reason: LiveReason, topic?: string) => void;
 
 /** The part of a WebSocket this uses: the browser's, or a test's. */
 export interface LiveSocket {
@@ -167,9 +168,9 @@ export class LiveClient {
 
   private onMessage(data: unknown): void {
     this.lastHeard = Date.now();
-    let message: { type?: unknown; stationId?: unknown; code?: unknown } | null = null;
+    let message: { type?: unknown; stationId?: unknown; code?: unknown; topic?: unknown } | null = null;
     try {
-      message = JSON.parse(String(data)) as { type?: unknown; stationId?: unknown; code?: unknown };
+      message = JSON.parse(String(data)) as { type?: unknown; stationId?: unknown; code?: unknown; topic?: unknown };
     } catch {
       return;
     }
@@ -200,7 +201,9 @@ export class LiveClient {
         }
         return;
       case 'changed':
-        if (stationId && this.subscribed.has(stationId)) this.tell(stationId, 'changed');
+        if (stationId && this.subscribed.has(stationId)) {
+          this.tell(stationId, 'changed', typeof message?.topic === 'string' ? message.topic : undefined);
+        }
         return;
       case 'error':
         // Refused (a station outside the account's): that station is polled instead.
@@ -296,10 +299,11 @@ export class LiveClient {
     for (const listener of [...this.statusListeners]) listener();
   }
 
-  private tell(stationId: string, reason: LiveReason): void {
+  private tell(stationId: string, reason: LiveReason, topic?: string): void {
     for (const listener of [...(this.watchers.get(stationId) ?? [])]) {
       try {
-        listener(reason);
+        if (topic === undefined) listener(reason);
+        else listener(reason, topic);
       } catch {
         // One view's failure is not the others'.
       }
@@ -328,17 +332,29 @@ export const live = new LiveClient({
  * its changes (poll slowly then), and `nudge`, a number that goes up each
  * time the view should load again (a change, live updates starting, or live
  * updates lost). Pass `nudge` to usePolled.
+ *
+ * With `topics`, only a change to one of them nudges (a change without a topic
+ * still does); live updates starting or lost always do.
  */
-export function useLive(stationId: string | null | undefined): { on: boolean; nudge: number } {
+export function useLive(
+  stationId: string | null | undefined,
+  topics?: readonly string[],
+): { on: boolean; nudge: number } {
   const on = useSyncExternalStore(
     live.onStatus,
     () => live.isLive(stationId),
     () => false,
   );
   const [nudge, setNudge] = useState(0);
+  // A list written inline is new each render; its words are what matter.
+  const wanted = topics ? topics.join('|') : null;
   useEffect(() => {
     if (!stationId) return;
-    return live.watch(stationId, () => setNudge((n) => n + 1));
-  }, [stationId]);
+    const only = wanted === null ? null : new Set(wanted.split('|'));
+    return live.watch(stationId, (reason, topic) => {
+      if (reason === 'changed' && only && topic !== undefined && !only.has(topic)) return;
+      setNudge((n) => n + 1);
+    });
+  }, [stationId, wanted]);
   return { on, nudge };
 }
