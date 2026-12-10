@@ -115,6 +115,19 @@ describe('LiveClient', () => {
     expect(heard).toEqual(['subscribed', 'changed']);
   });
 
+  it('says what changed, when the API names it', () => {
+    const c = client();
+    const topics: Array<string | undefined> = [];
+    c.watch('st-1', (_r, topic) => topics.push(topic));
+    const s = sockets[0];
+    s.open();
+    s.say({ type: 'ready' });
+    s.say({ type: 'subscribed', stationId: 'st-1' });
+    s.say({ type: 'changed', stationId: 'st-1', topic: 'stock' });
+    s.say({ type: 'changed', stationId: 'st-1' });
+    expect(topics).toEqual([undefined, 'stock', undefined]);
+  });
+
   it('says live is lost when the socket drops, and connects again, waiting longer each time', async () => {
     const c = client();
     const { s, heard } = liveOn(c);
@@ -238,5 +251,42 @@ describe('useLive with usePolled', () => {
     });
     expect(load).toHaveBeenCalledTimes(3);
     expect(screen.getByText('live: answer 3')).toBeTruthy();
+  });
+
+  it('with topics, loads again only for a change to one of them', async () => {
+    let listener: LiveListener = () => undefined;
+    vi.spyOn(live, 'watch').mockImplementation((_id, l) => {
+      listener = l;
+      return () => undefined;
+    });
+    vi.spyOn(live, 'isLive').mockImplementation(() => true);
+    function Stock({ load }: { load: () => Promise<string> }) {
+      const l = useLive('st-1', ['stock']);
+      const data = usePolled('st-1', load, 30_000, l.nudge);
+      return <p>{data.data ?? ''}</p>;
+    }
+    let n = 0;
+    const load = vi.fn(async () => `answer ${++n}`);
+    render(<Stock load={load} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      listener('changed', 'chargers');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      listener('changed', 'stock');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+    // Live updates lost: load at once, whatever the topics.
+    await act(async () => {
+      listener('lost');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(load).toHaveBeenCalledTimes(3);
   });
 });

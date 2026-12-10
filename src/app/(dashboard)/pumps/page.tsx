@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Segmented } from 'antd';
-import { MessageSquareWarning, PlugZap, Plus } from 'lucide-react';
+import { CirclePause, MessageSquareWarning, PlugZap, Plus } from 'lucide-react';
 import { Banner, Button, PageHeader, Panel, Toggle } from '@/components/ui';
 import { PanelError } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
@@ -14,6 +14,7 @@ import { pumpProducts } from '@/lib/product-types';
 import { IDLE_POLL_MS, SAFETY_POLL_MS, byName, getChargePoints, groupConnectors, type ChargerGroup } from '@/components/chargers/data';
 import { useDismissed } from '@/lib/dismissed';
 import { useLive } from '@/lib/live';
+import { STOCK_TOPICS, getTank, restockTitle, stockName } from '@/components/stock/data';
 import { AddChargerPanel, ChargerCard, ChargerPanel } from '@/components/chargers/views';
 import {
   AddPointModal,
@@ -44,6 +45,12 @@ export default function PumpsPage() {
   // and every 30 seconds besides; every 5 while live updates are down.
   const live = useLive(stationId);
   const chargePoints = usePolled(stationId, () => getChargePoints(stationId!), live.on ? SAFETY_POLL_MS : IDLE_POLL_MS, live.nudge);
+  // The fuel tanks: every pump of a fuel shows the litres left in its tank, so the cards show the tank, not a
+  // reading per pump. They change with each sale, so they load again when the API says stock changed.
+  const stockLive = useLive(stationId, STOCK_TOPICS);
+  const tank = usePolled(stationId, () => getTank(stationId!), stockLive.on ? SAFETY_POLL_MS : 15_000, stockLive.nudge);
+  const tanks = tank.data?.station_id === stationId ? tank.data.products : null;
+  const restocks = (tanks ?? []).filter((t) => t.restock);
   // What attendants reported and nobody has resolved, so a broken pump is seen here too.
   const issues = usePolled(stationId, () => getIssues(stationId!, 'active', 50), 60_000);
   const reported = (issues.data?.data ?? []).filter((i) => i.stationId === stationId);
@@ -183,6 +190,19 @@ export default function PumpsPage() {
           {reported.length > 3 ? `; and ${reported.length - 3} more` : ''}.
         </Banner>
       ) : null}
+      {restocks.map((t) => (
+        <Banner
+          key={`restock:${t.product}`}
+          tone={t.restock!.status === 'paused' ? 'warning' : 'info'}
+          icon={CirclePause}
+          title={restockTitle(t.product, t.restock!, now)}
+          action={{ label: 'Open stock', onClick: () => router.push('/stock') }}
+        >
+          {t.restock!.status === 'paused'
+            ? `Attendants cannot record ${stockName(t.product).toLowerCase()} sales until the delivery is recorded and the tank is read again.`
+            : 'Waiting for the new reading from an attendant. Sales start again once it is recorded.'}
+        </Banner>
+      ))}
       {pointsStale ? (
         <Banner
           tone="warning"
@@ -234,6 +254,7 @@ export default function PumpsPage() {
                 point={c.point}
                 now={now}
                 prices={prices}
+                tanks={tanks}
                 canManage={canManage}
                 onReport={() => setReport(c.point)}
                 onStart={() => setStarting(c.point)}
@@ -266,8 +287,10 @@ export default function PumpsPage() {
       ) : null}
       <p className="m-0 text-12 text-text-muted">
         Status comes from what is recorded: in use or charging means a sale in the last 10 minutes during an open shift.
-        A charger connected to Relai reports its own status, every few seconds. Totaliser is the last meter reading an
-        attendant entered.
+        A charger connected to Relai reports its own status, every few seconds.{' '}
+        {tanks
+          ? 'Tank is the litres left in the station’s tank for that fuel, shared by all its pumps: it goes down with each sale. Totaliser is the last meter reading entered for a charger.'
+          : 'Totaliser is the last meter reading an attendant entered.'}
       </p>
 
       <AddPointModal
