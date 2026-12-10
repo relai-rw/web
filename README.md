@@ -69,7 +69,7 @@ Rules for keeping the design consistent:
 | `/dashboard` | admins, managers | The day at a glance |
 | `/transactions`, `/reconciliation` | admins, managers | Sales with filters and exports; daily expected against recorded takings (a day runs midnight to midnight in Kigali; the API builds each report at midnight for the day that ended and at midday for the day so far, and **Reconcile now** rebuilds the day shown, with when it last ran), and for chargers what they delivered against what was sold, charges waiting for payment and charges not paid |
 | `/attendants`, `/pumps`, `/fuel-prices` | admins, managers | People; pumps and chargers, with chargers connected over OCPP live, their charges, and commands (start, stop, unlock, read meter, restart); prices and scheduled changes |
-| `/stock` | admins, managers | Fuel and electricity stock: levels from the last count, deliveries with their cost, and counts |
+| `/stock` | admins, managers | Fuel tanks (the litres left, which every pump of that fuel shows) and restocks: pause a fuel's sales, record the tanker's delivery, then the new reading; electricity stock from the last count; deliveries with their cost, and counts |
 | `/customers`, `/vouchers` | admins; managers can read | Customers, cards, balances and statements; voucher batches and printable sheets |
 | `/notifications`, `/settings` | admins, managers | Alerts; your own account, and the station's MoMo merchant code for payments on chargers |
 | `/admin/...` | superadmin | Companies, stations, pumps, every connected charger, users, phone sync health, audit log |

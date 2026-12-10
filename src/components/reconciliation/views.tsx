@@ -8,6 +8,8 @@ import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overvie
 import { cx } from '@/lib/cx';
 import { ProductTags } from '@/components/pumps/ProductTags';
 import { formatMeter, pointLabel, pumpProducts } from '@/lib/product-types';
+import { ShiftTankBlock } from '@/components/shifts/tank';
+import type { ShiftTank } from '@/types';
 import type { Decision, PumpLine, PumpShifts, Report } from './types';
 
 const signed = (n: number, unit?: string) => {
@@ -409,14 +411,24 @@ export function ShiftPanel({
   loading,
   error,
   onRetry,
+  tanks = {},
 }: {
   line: PumpLine;
   data: PumpShifts | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  /**
+   * Each shift's fuel tanks, by shift id (see useShiftTanks). A shift read per
+   * fuel shows its tanks under the table; one read pump by pump shows its meter only.
+   */
+  tanks?: Record<string, ShiftTank[] | null>;
 }) {
   const label = pointLabel(line.pumpNumber, line.productType, line);
+  const fuels = pumpProducts(line);
+  const tankOf = (shiftId: string | null) =>
+    (shiftId ? (tanks[shiftId] ?? null) : null)?.filter((t) => fuels.includes(t.product)) ?? null;
+  const tanked = (data?.shifts ?? []).filter((s) => tankOf(s.shiftId)?.length);
   const gap = line.volumeDifference;
   const meta =
     line.reviewReason === 'variance' && gap !== null && gap < 0
@@ -480,7 +492,11 @@ export function ShiftPanel({
                       </span>
                     </th>
                     <td className={cx(shiftCell, right, 'font-mono text-13 text-text')}>
-                      {s.meteredQuantity === null ? 'No reading' : formatMeter(s.meteredQuantity, data.unit)}
+                      {s.meteredQuantity === null
+                        ? tankOf(s.shiftId)?.length
+                          ? 'Read per tank'
+                          : 'No reading'
+                        : formatMeter(s.meteredQuantity, data.unit)}
                     </td>
                     <td className={cx(shiftCell, right, 'font-mono text-13 text-text')}>
                       {formatMeter(s.recordedQuantity, data.unit)}
@@ -502,6 +518,23 @@ export function ShiftPanel({
           </table>
         </div>
       )}
+      {data && tanked.length ? (
+        <div className="flex flex-col gap-4 border-t border-border px-5 py-4">
+          {tanked.map((s) => (
+            <section key={s.shiftId} className="flex flex-col gap-2.5">
+              <h3 className="m-0 text-14 font-semibold text-text">
+                {[
+                  s.attendant?.name ? `Tanks in ${s.attendant.name}’s shift` : 'Tanks in this shift',
+                  s.startedAt ? `${clock(s.startedAt)} to ${s.shiftOpen ? 'now' : s.endedAt ? clock(s.endedAt) : 'now'}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </h3>
+              <ShiftTankBlock tanks={tankOf(s.shiftId)!} />
+            </section>
+          ))}
+        </div>
+      ) : null}
     </Panel>
   );
 }

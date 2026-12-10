@@ -17,6 +17,7 @@ import {
   expectedNote,
 } from '@/components/reconciliation/views';
 import { ChargingSection } from '@/components/reconciliation/charging';
+import { useShiftTanks } from '@/components/shifts/tank';
 import {
   decide,
   generateReport,
@@ -112,6 +113,10 @@ function ReconciliationView() {
     };
   }, [shiftKey, stationId, date, line]);
   const shiftData = shifts?.key === shiftKey ? shifts : null;
+  // A fuel pump's shifts read per fuel show the shift's tanks; a charger's are read per charger, as before.
+  const shiftIds =
+    line?.unit === 'L' ? (shiftData?.data?.shifts ?? []).flatMap((s) => (s.shiftId ? [s.shiftId] : [])) : [];
+  const shiftTanks = useShiftTanks(shiftIds);
 
   const pickDate = (d: string) => {
     setDate(d);
@@ -325,6 +330,7 @@ function ReconciliationView() {
                 loading={!shiftData}
                 error={shiftData?.error ?? null}
                 onRetry={() => setShifts(null)}
+                tanks={shiftTanks}
               />
               <ResolvePanel
                 key={line.pumpId}
