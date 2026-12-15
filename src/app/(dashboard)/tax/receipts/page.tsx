@@ -195,7 +195,7 @@ export default function EbmReceiptsPage() {
         <EbmBanner
           device={device}
           lastSigned={lastSigned}
-          canSetUp={role === 'ADMIN' || role === 'SUPERADMIN'}
+          canSetUp={role === 'ADMIN' || role === 'MANAGER' || role === 'SUPERADMIN'}
           onSettings={() => router.push('/tax/settings')}
         />
       ) : null}

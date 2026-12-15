@@ -17,7 +17,8 @@ export default function EbmSettingsPage() {
   const { currentStation } = useStationStore();
   const user = useAuthStore((s) => s.user);
   // Setting up and pausing are the company admin's (and the platform admin's); a manager reads.
-  const canEdit = user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
+  // A station manager sets up their own station; the API refuses any other.
+  const canEdit = user?.role === 'ADMIN' || user?.role === 'MANAGER' || user?.role === 'SUPERADMIN';
   const stationId = currentStation?.id ?? null;
   const [now] = useState(() => Date.now());
   const [notice, setNotice] = useState<string | null>(null);
