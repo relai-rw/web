@@ -126,7 +126,7 @@ export function DeviceForm({
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
       {failure ? <Banner tone="danger" title={failure} /> : null}
       {!canEdit ? (
-        <Banner tone="info" title="Only a company admin can set up or change the station’s EBM device." />
+        <Banner tone="info" title="Only a company admin or the station’s manager can set up or change its EBM device." />
       ) : null}
       <div className="flex flex-col gap-2">
         <span id="ebm-env" className="text-13 font-medium text-text-secondary">
