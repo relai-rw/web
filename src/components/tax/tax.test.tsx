@@ -369,7 +369,7 @@ describe('EBM settings', () => {
 
   it('lets a station manager read the device but not change it, and never shows a key', () => {
     render(<DeviceForm stationId="s1" device={device} companyTin={null} canEdit={false} onSaved={() => {}} />);
-    expect(screen.getByText('Only a company admin can set up or change the station’s EBM device.')).toBeTruthy();
+    expect(screen.getByText('Only a company admin or the station’s manager can set up or change its EBM device.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect((screen.getByLabelText('Device serial number') as HTMLInputElement).disabled).toBe(true);
     expect(document.body.textContent).toContain('never shown here');
