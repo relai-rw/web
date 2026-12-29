@@ -24,7 +24,8 @@ import { kigaliWindow } from '@/lib/kigali';
 import { cx } from '@/lib/cx';
 import { formatMeter, isEvProductType } from '@/lib/product-types';
 import { formatRwandaPhone, isValidRwandaPhone, normalizeRwandaPhone } from '@/lib/phone';
-import { ShiftTankBlock, useShiftTanks } from '@/components/shifts/tank';
+import { ShiftTankBlock, summaryTanks, useShiftSummaries } from '@/components/shifts/tank';
+import { ShiftIndexBlock, shiftIndexRows } from '@/components/shifts/meters';
 import { addAttendant, getAttendantSummary, unlockPin, updateAttendant, type RosterRow, type Summary } from './data';
 
 const STATUS: Record<RosterRow['status'], { label: string; tone: StatusTone; icon: LucideIcon }> = {
@@ -407,10 +408,13 @@ export function AttendantDrawer({
     };
   }, [row, days, key, stationId]);
   const current = summary?.key === key ? summary : null;
-  // The open shift's fuel tanks, when it was read per fuel; a shift read pump by pump has none.
+  // The open shift's pumps by index, one row per pump and fuel; and its fuel tanks, for a shift from
+  // when attendants read the tank at shift start and end.
   const openShiftId = row?.openShift?.id ?? null;
-  const shiftTanks = useShiftTanks(openShiftId ? [openShiftId] : []);
-  const tanks = openShiftId ? shiftTanks[openShiftId] : null;
+  const shiftSummaries = useShiftSummaries(openShiftId ? [openShiftId] : []);
+  const shiftSummary = openShiftId ? shiftSummaries[openShiftId] : null;
+  const tanks = summaryTanks(shiftSummary);
+  const indexRows = shiftIndexRows(shiftSummary);
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
     setSaving(true);
@@ -554,6 +558,13 @@ export function AttendantDrawer({
               </Button>
             </div>
           </form>
+        ) : null}
+
+        {indexRows.length ? (
+          <section aria-label="This shift's pump indexes" className="flex flex-col gap-3 border-t border-border pt-5">
+            <h3 className="m-0 text-15 font-semibold text-text">This shift&apos;s pump indexes</h3>
+            <ShiftIndexBlock rows={indexRows} />
+          </section>
         ) : null}
 
         {tanks?.length ? (

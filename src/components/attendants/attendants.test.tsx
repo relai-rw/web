@@ -121,6 +121,27 @@ describe('AttendantDrawer', () => {
     expect(get).toHaveBeenCalledWith('/shifts/sh1/summary');
   });
 
+  it("shows the open shift's pumps by index, one per pump and fuel", async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url !== '/shifts/sh1/summary') return { data: summary };
+      return {
+        data: {
+          meter_readings: [
+            { pump_id: 'p2', product_type: 'GASOLINE', unit: 'L', opening_reading: 4512.4, closing_reading: null, expected_opening: 4500, by_product: true, pumps: { pump_number: 2 } },
+          ],
+          pump_variance: [
+            { pump_id: 'p2', pump_number: 2, product_type: 'GASOLINE', unit: 'L', opening_reading: 4512.4, closing_reading: null, metered_quantity: null, sold_quantity: 62, variance: null, closing_status: 'MISSING' },
+          ],
+        },
+      };
+    });
+    render(<AttendantDrawer row={onShift} stationId="s1" canManage onClose={vi.fn()} onChanged={vi.fn()} />);
+    const indexes = await screen.findByRole('region', { name: "This shift's pump indexes" });
+    expect(indexes.textContent).toContain('Pump 2 · Gasoline');
+    expect(indexes.textContent).toContain('12.40 L moved between shifts');
+    expect(screen.queryByRole('region', { name: "This shift's tanks" })).toBeNull();
+  });
+
   it('shows no tanks for a shift read pump by pump', async () => {
     get.mockImplementation(async (url: string) => ({ data: url === '/shifts/sh1/summary' ? { totals: {} } : summary }));
     render(<AttendantDrawer row={onShift} stationId="s1" canManage onClose={vi.fn()} onChanged={vi.fn()} />);

@@ -41,6 +41,28 @@ export interface Point {
   ocpp_status?: string | null;
 }
 
+/** A fuel a pump sells by index. */
+export type MeterProduct = 'GASOLINE' | 'DIESEL';
+
+/**
+ * GET /pumps/meters, one row: the last index known for one fuel of a fuel pump.
+ * The index is the pump's running total of litres for that fuel; the next shift
+ * opens from it. `reading` is null until a shift or a manager has given one.
+ */
+export interface PumpMeter {
+  pump_id: string;
+  pump_number: number;
+  product: MeterProduct;
+  reading: number | null;
+  read_at: string | null;
+  /**
+   * An open shift is reading this pump and fuel right now: the pump has moved on
+   * from `reading`, and the API refuses to set its index (409) until that shift
+   * ends. Absent on an API from before it said so.
+   */
+  in_use?: boolean;
+}
+
 export interface PumpSeries {
   pumpId: string;
   days: Array<{ day: string; sales: number; revenue: number; quantity: number }>;
@@ -62,3 +84,10 @@ export const nextNumber = (stationId: string) =>
 /** Adds a fuel pump. A charger is added with Connect a charger: the API refuses an EV product here. */
 export const addPoint = (body: { station_id: string; pump_number: number; product_types: string[] }) =>
   api.post('/pumps', body);
+
+/** Every fuel pump's index per fuel, whatever the pump's status, by pump number then Gasoline, Diesel. */
+export const getMeters = (stationId: string) =>
+  api.get('/pumps/meters', { params: { station_id: stationId } }).then((r) => r.data as PumpMeter[]);
+/** Sets a pump's current index for the fuels listed: the first setup, or a correction after a meter change. */
+export const setMeters = (pumpId: string, body: { meters: Array<{ product: MeterProduct; reading: number }>; reason?: string }) =>
+  api.put(`/pumps/${pumpId}/meters`, body).then((r) => r.data as PumpMeter[]);

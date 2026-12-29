@@ -4,7 +4,7 @@
  * with the parsers below, so the two ends cannot drift.
  */
 
-export type PaymentFilter = 'CASH' | 'CARD' | 'MOMO' | 'ACCOUNT' | 'VOUCHER' | 'INVOICE';
+export type PaymentFilter = 'CASH' | 'CARD' | 'MOMO' | 'CHEQUE' | 'ACCOUNT' | 'VOUCHER' | 'INVOICE';
 
 export interface TransactionsLink {
   /** Inclusive calendar days, YYYY-MM-DD. */
@@ -24,7 +24,7 @@ export interface TransactionsLink {
   at?: string;
 }
 
-const PAYMENT_FILTERS: PaymentFilter[] = ['CASH', 'CARD', 'MOMO', 'ACCOUNT', 'VOUCHER', 'INVOICE'];
+const PAYMENT_FILTERS: PaymentFilter[] = ['CASH', 'CARD', 'MOMO', 'CHEQUE', 'ACCOUNT', 'VOUCHER', 'INVOICE'];
 
 function withQuery(path: string, params: Record<string, string | undefined>): string {
   const q = new URLSearchParams();

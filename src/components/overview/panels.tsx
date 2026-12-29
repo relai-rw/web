@@ -88,6 +88,7 @@ export function ReconciliationPanel({ summary, loading }: { summary: Reconciliat
             {summary.items.map((item) => {
               const unit = item.unit || unitForProduct(item.productType);
               const missing = item.reason === 'readings_missing';
+              const moved = item.reason === 'off_shift';
               return (
                 <li key={item.pumpId} className="flex items-center gap-3 border-t border-border py-3">
                   <TriangleAlert size={16} aria-hidden className={cx('shrink-0', missing ? 'text-warning' : 'text-danger')} />
@@ -98,7 +99,9 @@ export function ReconciliationPanel({ summary, loading }: { summary: Reconciliat
                     <span className="text-12 text-text-muted">
                       {missing
                         ? 'A closing meter reading is missing'
-                        : `Metered ${formatMeter(item.meteredQuantity, unit)}, recorded ${formatMeter(item.recordedQuantity, unit)}`}
+                        : moved
+                          ? 'The index moved between shifts, with nobody on the pump'
+                          : `Metered ${formatMeter(item.meteredQuantity, unit)}, recorded ${formatMeter(item.recordedQuantity, unit)}`}
                       {item.shift?.attendant?.name ? ` · ${item.shift.attendant.name}` : ''}
                     </span>
                   </div>
@@ -108,7 +111,7 @@ export function ReconciliationPanel({ summary, loading }: { summary: Reconciliat
                     </StatusChip>
                   ) : (
                     <span className={cx('shrink-0 font-mono text-13 font-semibold', missing ? 'text-warning' : 'text-danger')}>
-                      {missing ? 'No reading' : `${(item.volumeDifference ?? 0) > 0 ? '+' : '−'}${formatMeter(Math.abs(item.volumeDifference ?? 0), unit)}`}
+                      {missing ? 'No reading' : moved ? 'Index moved' : `${(item.volumeDifference ?? 0) > 0 ? '+' : '−'}${formatMeter(Math.abs(item.volumeDifference ?? 0), unit)}`}
                     </span>
                   )}
                 </li>
@@ -181,6 +184,7 @@ const PAY: Record<string, { label: string; color: string }> = {
   CASH: { label: 'Cash', color: 'var(--pay-cash)' },
   MOMO: { label: 'MoMo', color: 'var(--pay-momo)' },
   CARD: { label: 'Card', color: 'var(--pay-card)' },
+  CHEQUE: { label: 'Cheque', color: 'var(--chart-4)' },
   ACCOUNT: { label: 'Prepaid balance', color: 'var(--pay-account)' },
   VOUCHER: { label: 'Voucher', color: 'var(--pay-voucher)' },
   INVOICE: { label: 'On account', color: 'var(--chart-6)' },
@@ -188,7 +192,8 @@ const PAY: Record<string, { label: string; color: string }> = {
 const payOf = (method: string) => PAY[method] ?? { label: method, color: 'var(--text-muted)' };
 
 export function PaymentsPanel({ payments, sales, loading, error, onRetry }: { payments?: Dashboard['payments']; sales?: number; loading: boolean; error: string | null; onRetry: () => void }) {
-  const rows = [...(payments ?? [])].sort((a, b) => b.amount - a.amount);
+  // Cash, MoMo and card always have a row; a cheque only in a period that took one.
+  const rows = [...(payments ?? [])].filter((p) => p.method !== 'CHEQUE' || p.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = rows.reduce((s, r) => s + r.amount, 0);
   return (
     <Panel title="Payments" meta={sales !== undefined ? `${num(sales)} ${sales === 1 ? 'sale' : 'sales'}` : undefined}>
@@ -396,7 +401,7 @@ export function OnShiftPanel({ shifts, loading }: { shifts: StationToday['onShif
               })}
             </ul>
           )}
-          <p className="m-0 text-12 text-text-muted">Shifts close with meter readings and the attendant&apos;s PIN.</p>
+          <p className="m-0 text-12 text-text-muted">Shifts close with each pump&apos;s index for each fuel and the attendant&apos;s PIN.</p>
         </div>
       )}
     </Panel>

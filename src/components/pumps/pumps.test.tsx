@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Point } from './data';
+import type { Point, PumpMeter } from './data';
 import type { TankLevel } from '@/components/stock/data';
 
 const post = vi.fn();
 const get = vi.fn();
-vi.mock('@/lib/api', () => ({ default: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), patch: vi.fn() } }));
+const put = vi.fn();
+vi.mock('@/lib/api', () => ({
+  default: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a), patch: vi.fn() },
+}));
 
-const { AddPointModal, MaintenanceBanners, PointCard, PumpProductField, lastSale, pointMeta, sinceLabel, tankCell } = await import('./views');
+const { AddPointModal, MaintenanceBanners, PointCard, PumpProductField, SetIndexModal, lastSale, pointMeta, pumpMeters, sinceLabel, tankCell } = await import('./views');
 
 const point = (over: Partial<Point> = {}): Point => ({
   id: 'p1',
@@ -132,6 +135,104 @@ describe('pump cards', () => {
     render(<PointCard point={ac} now={0} canManage onReport={vi.fn()} onStart={vi.fn()} onEnd={vi.fn()} onLog={vi.fn()} />);
     expect(within(screen.getByRole('article', { name: 'Charger 1' })).getByText('EV AC')).toBeTruthy();
     expect(pointMeta(ac)).toBe('AC · Type 2 · 22 kW · RWF 250 per kWh');
+  });
+});
+
+describe('pump index', () => {
+  const dual = point({ id: 'p2', pump_number: 2, product_types: ['GASOLINE', 'DIESEL'] });
+  const meters: PumpMeter[] = [
+    { pump_id: 'p1', pump_number: 1, product: 'GASOLINE', reading: 100, read_at: null },
+    { pump_id: 'p2', pump_number: 2, product: 'GASOLINE', reading: 45210.35, read_at: '2026-11-21T04:00:00Z' },
+  ];
+  const props = { now: 0, onReport: vi.fn(), onStart: vi.fn(), onEnd: vi.fn(), onLog: vi.fn() };
+
+  it("shows a fuel pump's index for each fuel it sells, and none for a charger or before indexes", () => {
+    const { unmount } = render(<PointCard point={dual} {...props} canManage meters={meters} />);
+    const index = screen.getByRole('article', { name: 'Pump 2' }).querySelector('dl[aria-label="Pump 2 index"]')!;
+    expect(index.textContent).toContain('Gasoline45,210.35');
+    expect(index.textContent).toContain('DieselNot set');
+    unmount();
+
+    expect(pumpMeters(dual, null)).toBeNull();
+    expect(pumpMeters(point({ kind: 'charger', product_type: 'EV_DC_FAST', unit: 'KWH' }), meters)).toBeNull();
+    render(<PointCard point={dual} {...props} canManage />);
+    expect(screen.getByRole('article', { name: 'Pump 2' }).textContent).not.toContain('Index');
+  });
+
+  it('offers Set index to managers only', async () => {
+    const onSetIndex = vi.fn();
+    const { rerender } = render(<PointCard point={dual} {...props} canManage meters={meters} onSetIndex={onSetIndex} />);
+    await userEvent.click(screen.getByRole('button', { name: 'More for Pump 2' }));
+    await userEvent.click(await screen.findByText('Set index'));
+    expect(onSetIndex).toHaveBeenCalled();
+
+    rerender(<PointCard point={point({ id: 'p9', pump_number: 9 })} {...props} canManage={false} meters={meters} onSetIndex={onSetIndex} />);
+    await userEvent.click(screen.getByRole('button', { name: 'More for Pump 9' }));
+    await screen.findAllByText('Maintenance log');
+    expect(within(screen.getAllByRole('menu').at(-1)!).queryByText('Set index')).toBeNull();
+  });
+
+  it('sets the index of the fuels that were changed, with the reason', async () => {
+    put.mockReset();
+    const saved: PumpMeter[] = [
+      { pump_id: 'p2', pump_number: 2, product: 'GASOLINE', reading: 45210.35, read_at: '2026-11-21T04:00:00Z' },
+      { pump_id: 'p2', pump_number: 2, product: 'DIESEL', reading: 9100.5, read_at: '2026-11-21T08:00:00Z' },
+    ];
+    put.mockResolvedValue({ data: saved });
+    const onDone = vi.fn();
+    render(<SetIndexModal point={dual} meters={pumpMeters(dual, meters)!} onClose={vi.fn()} onDone={onDone} />);
+    expect(screen.getByText(/The next shift opens from the index set here/)).toBeTruthy();
+    expect((screen.getByLabelText('Gasoline index') as HTMLInputElement).value).toBe('45210.35');
+    expect((screen.getByLabelText('Diesel index') as HTMLInputElement).value).toBe('');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save index' }));
+    expect(screen.getByText('Change an index to save it, or cancel.')).toBeTruthy();
+    expect(put).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText('Diesel index'), '9100.5');
+    await userEvent.type(screen.getByLabelText(/Reason/), ' Counter replaced ');
+    await userEvent.click(screen.getByRole('button', { name: 'Save index' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(saved));
+    expect(put).toHaveBeenCalledWith('/pumps/p2/meters', { meters: [{ product: 'DIESEL', reading: 9100.5 }], reason: 'Counter replaced' });
+  });
+
+  it('says when an open shift is on the pump, and does not let that fuel be set', async () => {
+    const busy: PumpMeter[] = [
+      { pump_id: 'p2', pump_number: 2, product: 'GASOLINE', reading: 45210.35, read_at: '2026-11-21T04:00:00Z', in_use: true },
+      { pump_id: 'p2', pump_number: 2, product: 'DIESEL', reading: 9100, read_at: '2026-11-21T04:00:00Z', in_use: false },
+    ];
+    const { unmount } = render(<PointCard point={dual} {...props} canManage meters={busy} />);
+    expect(screen.getByText('A shift is open on this pump. The index shown is where it started.')).toBeTruthy();
+    unmount();
+
+    put.mockReset();
+    put.mockResolvedValue({ data: busy });
+    const first = render(<SetIndexModal point={dual} meters={pumpMeters(dual, busy)!} onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByText('A shift is open on Pump 2')).toBeTruthy();
+    expect(screen.getByText('The gasoline index can be set once that shift ends.')).toBeTruthy();
+    expect(screen.getByText('In use on an open shift, which opened at 45,210.35.')).toBeTruthy();
+    expect((screen.getByLabelText('Gasoline index') as HTMLInputElement).disabled).toBe(true);
+    // The other fuel, on no shift, can still be set.
+    await userEvent.clear(screen.getByLabelText('Diesel index'));
+    await userEvent.type(screen.getByLabelText('Diesel index'), '9200');
+    await userEvent.click(screen.getByRole('button', { name: 'Save index' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/pumps/p2/meters', { meters: [{ product: 'DIESEL', reading: 9200 }] }));
+    first.unmount();
+
+    // Both fuels on a shift: nothing to save.
+    render(<SetIndexModal point={dual} meters={busy.map((m) => ({ ...m, in_use: true }))} onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByText('Its index can be set once that shift ends.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Save index' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('says what the API refused', async () => {
+    put.mockReset();
+    put.mockRejectedValue(new Error('Pump #2 Gasoline is being used on an open shift. Set the index after that shift ends.'));
+    render(<SetIndexModal point={dual} meters={pumpMeters(dual, meters)!} onClose={vi.fn()} onDone={vi.fn()} />);
+    await userEvent.clear(screen.getByLabelText('Gasoline index'));
+    await userEvent.type(screen.getByLabelText('Gasoline index'), '50000');
+    await userEvent.click(screen.getByRole('button', { name: 'Save index' }));
+    expect(await screen.findByText('Pump #2 Gasoline is being used on an open shift. Set the index after that shift ends.')).toBeTruthy();
   });
 });
 
