@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { PaymentTable, PumpTable, ResolvePanel, ShiftPanel, TankTable, expectedNote, paymentMeta } from './views';
+import { PaymentTable, PumpTable, ResolvePanel, ShiftPanel, TankTable, expectedNote, meterVariance, movedText, paymentMeta } from './views';
 import type { PumpLine, PumpShifts, Report, ReportTank } from './types';
 
 const line = (over: Partial<PumpLine>): PumpLine => ({
@@ -116,6 +116,119 @@ describe('PumpTable', () => {
   });
 });
 
+describe('PumpTable by index', () => {
+  const dual = line({
+    pumpId: 'p3',
+    pumpNumber: 3,
+    productTypes: ['GASOLINE', 'DIESEL'],
+    openingReading: null,
+    closingReading: null,
+    quantity: 300,
+    meteredQuantity: 315.6,
+    volumeDifference: -15.6,
+    outcome: 'review',
+    reviewReason: 'off_shift',
+    meters: [
+      { product: 'GASOLINE', opening: 45210.35, closing: 45410.35, metered: 200, sold: 200, difference: 0, offShift: 12.4 },
+      { product: 'DIESEL', opening: 9100, closing: 9215.6, metered: 115.6, sold: 100, difference: 15.6, offShift: 0 },
+    ],
+  });
+
+  it('gives a dual pump a row per fuel under its own: indexes, litres by index, litres sold, the gap, and what moved between shifts', () => {
+    render(<PumpTable report={report([dual, pump2])} selected={null} onSelect={vi.fn()} />);
+    const [, pump, gasoline, diesel, older] = screen.getAllByRole('row');
+    expect(within(pump).getByRole('rowheader').textContent).toContain('Pump 3');
+    expect(pump.textContent).toContain('315.60 L');
+    expect(pump.textContent).toContain('−15.60 L');
+    expect(within(pump).getByText('Index moved between shifts')).toBeTruthy();
+
+    expect(within(gasoline).getByRole('rowheader').textContent).toBe('Gasoline on Pump 3');
+    for (const text of ['45,210.35', '45,410.35', '200.00 L', '0.00 L', '12.40 L moved between shifts']) expect(gasoline.textContent).toContain(text);
+    expect(within(gasoline).getByText('12.40 L moved between shifts').className).toContain('text-danger');
+
+    expect(within(diesel).getByRole('rowheader').textContent).toBe('Diesel on Pump 3');
+    for (const text of ['9,100.00', '9,215.60', '115.60 L', '100.00 L']) expect(diesel.textContent).toContain(text);
+    // Signed as the column is: recorded less metered.
+    expect(within(diesel).getByText('−15.60 L').className).toContain('text-danger');
+    expect(diesel.textContent).not.toContain('moved between shifts');
+
+    // A line without indexes reads as before.
+    expect(within(older).getByRole('rowheader').textContent).toContain('Pump 2');
+    expect(older.textContent).toContain('−3.2 L');
+    expect(screen.getByText(/Fuel pumps are read by index/)).toBeTruthy();
+  });
+
+  it("reads a one-fuel pump's index on its own row", async () => {
+    const onSelect = vi.fn();
+    const single = line({
+      openingReading: 12450.5,
+      closingReading: 12962.9,
+      meters: [{ product: 'GASOLINE', opening: 12450.5, closing: 12962.9, metered: 512.4, sold: 512, difference: 0.4, offShift: -0.3 }],
+    });
+    render(<PumpTable report={report([single])} selected={null} onSelect={onSelect} />);
+    const rows = screen.getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    for (const text of ['12,450.50', '12,962.90', '512.40 L', '512.00 L', '−0.40 L']) expect(rows[1].textContent).toContain(text);
+    expect(within(rows[1]).getByText('0.30 L moved between shifts').className).toContain('text-text-secondary');
+  });
+
+  it('says nothing of indexes on a day without them', () => {
+    render(<PumpTable report={report([pump2, line({ meters: [] })])} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(screen.queryByText(/Fuel pumps are read by index/)).toBeNull();
+  });
+
+  it('totals the station in two decimals on a day read by index, so the total agrees with its rows', () => {
+    const day = { ...report([dual]), volumeDifference: { liters: -2.75, kwh: 0 } };
+    const { unmount } = render(<PumpTable report={day} selected={null} onSelect={vi.fn()} />);
+    const total = screen.getAllByRole('row').at(-1)!;
+    for (const text of ['315.60 L', '300.00 L', '−2.75 L']) expect(total.textContent).toContain(text);
+    unmount();
+    // A day of meters keeps one decimal.
+    render(<PumpTable report={report([pump2])} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getAllByRole('row').at(-1)!.textContent).toContain('−3.6 L');
+  });
+
+  it("shows a pump's shifts in two decimals, and each fuel under its shift when the report gives them", () => {
+    const byShift: PumpShifts = {
+      ...shifts,
+      pumpId: 'p3',
+      pumpNumber: 3,
+      shifts: [
+        {
+          ...shifts.shifts[0],
+          openingReading: null,
+          closingReading: null,
+          meteredQuantity: 508.65,
+          recordedQuantity: 505.9,
+          volumeDifference: -2.75,
+          meters: [
+            { product: 'GASOLINE', opening: 1735120, closing: 1735345.9, metered: 225.9, sold: 225.9, difference: 0, offShift: 0 },
+            { product: 'DIESEL', opening: 1093566.29, closing: 1093849.04, metered: 282.75, sold: 280, difference: 2.75, offShift: 0 },
+          ],
+        },
+        { ...shifts.shifts[1], openingReading: null, closingReading: null, meteredQuantity: 10.25, recordedQuantity: 10.25, volumeDifference: 0 },
+      ],
+    };
+    render(<ShiftPanel line={dual} data={byShift} loading={false} error={null} onRetry={vi.fn()} />);
+    const [, first, gasoline, diesel, second] = screen.getAllByRole('row');
+    for (const text of ['508.65 L', '505.90 L', '−2.75 L']) expect(first.textContent).toContain(text);
+    for (const text of ['Gasoline', '225.90 L', '0.00 L']) expect(gasoline.textContent).toContain(text);
+    for (const text of ['Diesel', '282.75 L', '280.00 L', '−2.75 L']) expect(diesel.textContent).toContain(text);
+    expect(within(diesel).getByText('−2.75 L').className).toContain('text-danger');
+    // A shift the report gives no fuels for keeps its one line.
+    for (const text of ['Aline Uwase', '10.25 L']) expect(second.textContent).toContain(text);
+    expect(screen.getAllByRole('row')).toHaveLength(5);
+  });
+
+  it('words what moved, and signs a fuel gap as recorded less metered', () => {
+    expect(movedText({ offShift: 0 })).toBeNull();
+    expect(movedText({ offShift: -12.4 })).toBe('12.40 L moved between shifts');
+    expect(meterVariance({ metered: 115.6, sold: 100, difference: 15.6 })).toBe(-15.6);
+    expect(meterVariance({ metered: null, sold: 100, difference: null })).toBeNull();
+  });
+});
+
 describe('ResolvePanel', () => {
   it('needs a note, then explains', async () => {
     const onDecide = vi.fn().mockResolvedValue(undefined);
@@ -194,6 +307,23 @@ describe('PaymentTable', () => {
     // The design's words: the amount column and the first line of the working.
     expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeTruthy();
     expect(screen.getByText('Metered volume × list price')).toBeTruthy();
+  });
+
+  it('lists cheque payments by name', () => {
+    render(
+      <PaymentTable
+        report={{
+          ...report([]),
+          paymentBreakdown: [
+            { method: 'CASH', count: 3, amount: 9000, prepaid: false },
+            { method: 'CHEQUE', count: 2, amount: 250000, prepaid: false },
+          ],
+        }}
+      />,
+    );
+    const cheque = screen.getByRole('row', { name: /Cheque/ });
+    expect(within(cheque).getByText('250,000')).toBeTruthy();
+    expect(screen.getByText('What was recorded against each way of paying')).toBeTruthy();
   });
 
   it('marks sales on account as not in the till: they are invoiced later', () => {

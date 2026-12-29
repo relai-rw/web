@@ -7,6 +7,7 @@ import {
   CircleCheck,
   CircleDashed,
   Ellipsis,
+  Gauge,
   Info,
   ScrollText,
   Wrench,
@@ -21,6 +22,7 @@ import { cx } from '@/lib/cx';
 import {
   PUMP_PRODUCT_SETS,
   connectorShort,
+  formatIndex,
   formatMeter,
   normalizeProductType,
   pointLabel,
@@ -42,9 +44,12 @@ import {
   getLog,
   getSeries,
   nextNumber,
+  setMeters,
   startMaintenance,
   type Maintenance,
+  type MeterProduct,
   type Point,
+  type PumpMeter,
   type PumpSeries,
 } from './data';
 
@@ -120,6 +125,8 @@ export function PointCard({
   onEnd,
   onLog,
   tanks,
+  meters,
+  onSetIndex,
 }: {
   point: Point;
   now: number;
@@ -131,6 +138,13 @@ export function PointCard({
    * them (an API from before tanks) it shows its own last reading.
    */
   tanks?: TankLevel[] | null;
+  /**
+   * The station's pump indexes (GET /pumps/meters). A fuel pump shows its index
+   * for each fuel it sells; without them (an API from before indexes) it shows none.
+   */
+  meters?: PumpMeter[] | null;
+  /** Opens "Set index", for managers, on a fuel pump whose indexes are known. */
+  onSetIndex?: () => void;
   canManage: boolean;
   onReport: () => void;
   onStart: () => void;
@@ -139,7 +153,11 @@ export function PointCard({
 }) {
   const s = LIVE[point.status];
   const label = pointLabel(point.pump_number, point.product_type, point);
+  const indexes = pumpMeters(point, meters);
   const menu = [
+    ...(canManage && indexes && onSetIndex
+      ? [{ key: 'index', label: 'Set index', icon: <Gauge size={16} aria-hidden />, onClick: onSetIndex }]
+      : []),
     ...(canManage
       ? point.maintenance
         ? [{ key: 'end', label: 'Put back in service', icon: <CircleCheck size={16} aria-hidden />, onClick: onEnd }]
@@ -195,6 +213,26 @@ export function PointCard({
           </div>
         ))}
       </dl>
+      {indexes ? (
+        <dl aria-label={`${label} index`} className="m-0 flex flex-col gap-1.5 border-t border-border pt-3.5">
+          <dt className="font-mono text-10 font-medium tracking-p80 text-text-muted uppercase">Index</dt>
+          {indexes.map((m) => (
+            <dd key={m.product} className="m-0 flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 text-13 text-text-secondary">
+                <ProductDot product={m.product} />
+                {stockName(m.product)}
+              </span>
+              <span className={cx('font-mono text-14 font-medium', m.reading === null ? 'text-text-muted' : 'text-text')}>
+                {m.reading === null ? 'Not set' : formatIndex(m.reading)}
+              </span>
+            </dd>
+          ))}
+          {indexes.some((m) => m.in_use) ? (
+            // The number is where the open shift started; the pump has moved on since.
+            <dd className="m-0 text-12 text-text-muted">A shift is open on this pump. The index shown is where it started.</dd>
+          ) : null}
+        </dl>
+      ) : null}
       <div className="flex items-center justify-between">
         <button
           type="button"
@@ -250,6 +288,29 @@ export function tankCell(point: Point, tanks: TankLevel[] | null | undefined): r
       ))}
     </span>,
   ] as const;
+}
+
+/** The fuels a pump is read by index for, in the usual order. */
+const indexFuels = (point: Point): MeterProduct[] =>
+  point.kind === 'pump' ? pumpProducts(point).filter((p): p is MeterProduct => p === 'GASOLINE' || p === 'DIESEL') : [];
+
+/**
+ * A fuel pump's index per fuel it sells, a fuel with none yet reading null.
+ * Null for a charger, or when the station's indexes are not known.
+ */
+export function pumpMeters(point: Point, meters: PumpMeter[] | null | undefined): PumpMeter[] | null {
+  const fuels = indexFuels(point);
+  if (!meters || fuels.length === 0) return null;
+  return fuels.map(
+    (product) =>
+      meters.find((m) => m.pump_id === point.id && m.product === product) ?? {
+        pump_id: point.id,
+        pump_number: point.pump_number,
+        product,
+        reading: null,
+        read_at: null,
+      },
+  );
 }
 
 /** A closed maintenance banner stays closed until the point is taken out of service again. */
@@ -355,6 +416,133 @@ export function StartMaintenanceModal({
             {problem}
           </p>
         ) : null}
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * "Set index": a fuel pump's current index, one field per fuel it sells, with an
+ * optional reason. For the first setup, or a correction after the pump's counter
+ * was changed. Mounted when opened, so it starts from the indexes known then.
+ */
+export function SetIndexModal({
+  point,
+  meters,
+  onClose,
+  onDone,
+}: {
+  point: Point;
+  /** The pump's own indexes, as `pumpMeters` gives them. */
+  meters: PumpMeter[];
+  onClose: () => void;
+  onDone: (saved: PumpMeter[]) => void;
+}) {
+  const [values, setValues] = useState<Partial<Record<MeterProduct, number | null>>>(() =>
+    Object.fromEntries(meters.map((m) => [m.product, m.reading])),
+  );
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+  const label = pointLabel(point.pump_number, point.product_type, point);
+  // A fuel an open shift is reading cannot be set: the shift's closing index would replace it, and the API refuses (409).
+  const busy = meters.filter((m) => m.in_use);
+  // Only what was changed is sent, so a fuel left alone keeps the index its last shift closed at.
+  const changed = meters.flatMap((m) => {
+    const v = values[m.product];
+    return typeof v === 'number' && v !== m.reading ? [{ product: m.product, reading: v }] : [];
+  });
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (meters.some((m) => m.reading !== null && typeof values[m.product] !== 'number')) {
+      return setProblem('Enter an index for each fuel, as the pump shows it.');
+    }
+    if (changed.length === 0) {
+      return setProblem(
+        meters.some((m) => m.reading !== null)
+          ? 'Change an index to save it, or cancel.'
+          : 'Enter the index the pump shows for at least one fuel.',
+      );
+    }
+    setSaving(true);
+    try {
+      const saved = await setMeters(point.id, { meters: changed, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+      onDone(saved);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : 'The index could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onCancel={onClose}
+      title={`Set the index of ${label}`}
+      okText="Save index"
+      onOk={() => submit()}
+      okButtonProps={{ disabled: busy.length === meters.length && meters.length > 0 }}
+      confirmLoading={saving}
+      destroyOnHidden
+    >
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <p className="m-0 text-14 text-text-secondary">
+          The index is the pump&apos;s running total of litres for a fuel. The next shift opens from the index set here.
+        </p>
+        {problem ? <Banner tone="danger" title={problem} /> : null}
+        {busy.length ? (
+          <Banner tone="warning" title={`A shift is open on ${label}`}>
+            {busy.length === meters.length
+              ? 'Its index can be set once that shift ends.'
+              : `The ${busy.map((m) => stockName(m.product).toLowerCase()).join(' and ')} index can be set once that shift ends.`}
+          </Banner>
+        ) : null}
+        {meters.map((m, i) => {
+          const id = `ix-${m.product.toLowerCase()}`;
+          return (
+            <div key={m.product} className="flex flex-col gap-2">
+              <label htmlFor={id} className="flex items-center gap-2 text-13 font-medium text-text-secondary">
+                <ProductDot product={m.product} />
+                {`${stockName(m.product)} index`}
+              </label>
+              <InputNumber
+                id={id}
+                min={0}
+                precision={2}
+                step={0.01}
+                controls={false}
+                inputMode="decimal"
+                value={values[m.product] ?? null}
+                onChange={(v) => setValues((cur) => ({ ...cur, [m.product]: v }))}
+                disabled={Boolean(m.in_use)}
+                className="w-full"
+                aria-describedby={`${id}-hint`}
+                autoFocus={i === meters.findIndex((x) => !x.in_use)}
+              />
+              <p id={`${id}-hint`} className="m-0 text-12 text-text-muted">
+                {m.in_use
+                  ? `In use on an open shift${m.reading === null ? '' : `, which opened at ${formatIndex(m.reading)}`}.`
+                  : m.reading === null
+                  ? 'No index yet. Enter what the pump shows now.'
+                  : `Now ${formatIndex(m.reading)}${m.read_at ? `, read ${sinceLabel(m.read_at)}` : ''}.`}
+              </p>
+            </div>
+          );
+        })}
+        <div className="flex flex-col gap-2">
+          <label htmlFor="ix-reason" className="text-13 font-medium text-text-secondary">
+            Reason <span className="font-normal text-text-muted">(optional)</span>
+          </label>
+          <Input.TextArea
+            id="ix-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Counter replaced by the technician"
+            autoSize={{ minRows: 2, maxRows: 4 }}
+            maxLength={200}
+          />
+          <p className="m-0 text-12 text-text-muted">Kept in the audit log with who set it.</p>
+        </div>
       </form>
     </Modal>
   );
@@ -645,7 +833,7 @@ export function PumpProductField({
       />
       {value.length > 1 ? (
         <p className="m-0 text-12 text-text-muted">
-          Both fuels share the pump’s one meter, so attendants read it once, not per fuel.
+          Each fuel has its own index on the pump, so attendants read one per fuel.
         </p>
       ) : null}
     </div>

@@ -49,6 +49,9 @@ export interface Sale {
   vat_amount?: number | string | null;
   /** A sale on account (INVOICE): the invoice it is on, or null until it is invoiced. */
   invoice_id?: string | null;
+  /** A sale paid by bank cheque (CHEQUE): the cheque's number and its bank. Null otherwise; absent on older responses. */
+  cheque_number?: string | null;
+  cheque_bank?: string | null;
   /** A charger sale: the charge it paid for, with kWh and amount from the charger's meter. Null for a pump sale. */
   charging_session_id?: string | null;
 }
@@ -267,6 +270,12 @@ export function SaleDrawer({
       : ([
           ['Payment', `${PAY[sale.payment_method] ?? sale.payment_method}${sale.payment_method === 'MOMO' && phone ? ` · ${phone}` : ''}`],
         ] as Array<[string, ReactNode]>)),
+    ...(sale.payment_method === 'CHEQUE'
+      ? ([
+          ['Cheque number', sale.cheque_number ? mono('cq', sale.cheque_number) : 'Not recorded'],
+          ['Bank', sale.cheque_bank || 'Not recorded'],
+        ] as Array<[string, ReactNode]>)
+      : []),
     ...(sale.payment_method === 'INVOICE'
       ? ([
           [

@@ -27,6 +27,7 @@ export function reviewBanner(r: StationToday['reconciliation']) {
   const parts = open.slice(0, 2).map((i) => {
     const label = pointLabel(i.pumpNumber, i.productType, i);
     if (i.reason === 'readings_missing') return `${label} has no closing meter reading`;
+    if (i.reason === 'off_shift') return `${label} had its index move between shifts`;
     const d = i.volumeDifference ?? 0;
     return `${label} is ${formatMeter(Math.abs(d), i.unit)} ${d < 0 ? 'short against' : 'over'} recorded sales`;
   });

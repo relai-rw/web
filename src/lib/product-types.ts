@@ -322,6 +322,16 @@ export function formatMeter(quantity: number | undefined | null, unit: ProductUn
   return `${v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unitLabel(unit)}`;
 }
 
+/** A pump's index, the running total of litres on its counter: "12,345.67", two decimals as the pump shows it. */
+export function formatIndex(reading: number | undefined | null): string {
+  return Number(reading ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Litres worked out from an index: "512.40 L", two decimals as the index reads. */
+export function formatLitres(quantity: number | undefined | null): string {
+  return `${formatIndex(quantity)} L`;
+}
+
 /** The design's short connector names, for card meta: "CCS2", "Type 2". */
 const CONNECTOR_SHORT: Record<ConnectorType, string> = {
   TYPE2: 'Type 2',

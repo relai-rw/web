@@ -135,6 +135,37 @@ describe('SaleDrawer on account', () => {
   });
 });
 
+describe('SaleDrawer by cheque', () => {
+  const byCheque = (over: Partial<Sale> = {}) =>
+    sale({ payment_method: 'CHEQUE', prepaid_amount: 0, other_amount: 0, other_method: null, cheque_number: '004512', cheque_bank: 'Bank of Kigali', ...over });
+
+  it('shows the cheque number and its bank', () => {
+    render(<SaleDrawer sale={byCheque()} canFlag onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(within(detail('Payment')).getByText('Cheque')).toBeTruthy();
+    expect(within(detail('Cheque number')).getByText('004512')).toBeTruthy();
+    expect(within(detail('Bank')).getByText('Bank of Kigali')).toBeTruthy();
+    expect(screen.queryByText('Paid in advance')).toBeNull();
+  });
+
+  it('says so when an older response has no cheque details, and shows none on other sales', () => {
+    const { unmount } = render(<SaleDrawer sale={byCheque({ cheque_number: null, cheque_bank: undefined })} canFlag onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(within(detail('Cheque number')).getByText('Not recorded')).toBeTruthy();
+    unmount();
+    render(<SaleDrawer sale={sale({ payment_method: 'CASH', prepaid_amount: 0, other_amount: 0, other_method: null })} canFlag onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(screen.queryByText('Cheque number')).toBeNull();
+  });
+
+  it('names the payment Cheque in lists and filters', async () => {
+    const { PAY, PAY_DOT, payLabel } = await import('./pay');
+    const { isPaymentFilter, transactionsHref } = await import('@/lib/links');
+    expect(PAY.CHEQUE).toBe('Cheque');
+    expect(PAY_DOT.CHEQUE).toBeTruthy();
+    expect(payLabel({ payment_method: 'CHEQUE', other_amount: 0, other_method: null })).toBe('Cheque');
+    expect(isPaymentFilter('CHEQUE')).toBe(true);
+    expect(transactionsHref({ payment: 'CHEQUE' })).toBe('/transactions?payment=CHEQUE');
+  });
+});
+
 describe('discountPerUnit', () => {
   it('is the list price less the price paid, per litre or kWh', () => {
     expect(discountPerUnit({ list_unit_price: 1633, unit_price: 1613, discount_amount: 400, quantity: 20, unit: 'L' })).toBe('20 RWF/L');
