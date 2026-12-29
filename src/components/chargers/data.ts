@@ -617,7 +617,7 @@ export interface SessionPerson {
 /** The sale a charge was paid with. */
 export interface SessionSale {
   id: string;
-  /** CASH, CARD, MOMO, ACCOUNT, VOUCHER or INVOICE, as on any sale. */
+  /** CASH, CARD, MOMO, CHEQUE, ACCOUNT, VOUCHER or INVOICE, as on any sale. */
   payment_method: string;
   /** Whole RWF; less than the charge's amount when a card discount applied. */
   total_amount: number;

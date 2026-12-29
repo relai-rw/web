@@ -3,6 +3,7 @@ export const PAY: Record<string, string> = {
   CASH: 'Cash',
   MOMO: 'MoMo',
   CARD: 'Card',
+  CHEQUE: 'Cheque',
   ACCOUNT: 'Prepaid balance',
   VOUCHER: 'Voucher',
   // Postpaid: the customer is billed for it later, on an invoice.
@@ -13,6 +14,7 @@ export const PAY_DOT: Record<string, string> = {
   CASH: 'bg-pay-cash',
   MOMO: 'bg-pay-momo',
   CARD: 'bg-pay-card',
+  CHEQUE: 'bg-chart-4',
   ACCOUNT: 'bg-pay-account',
   VOUCHER: 'bg-pay-voucher',
   INVOICE: 'bg-chart-6',

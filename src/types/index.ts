@@ -103,7 +103,7 @@ export interface Shift {
   updatedAt: string;
 }
 
-export type PaymentMethod = 'CASH' | 'CARD' | 'MOMO' | 'CREDIT';
+export type PaymentMethod = 'CASH' | 'CARD' | 'MOMO' | 'CHEQUE' | 'CREDIT';
 
 export interface Transaction {
   id: string;

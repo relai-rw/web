@@ -80,7 +80,7 @@ describe('billing wording', () => {
     const overdue = blockedMessage(account({ blocked: 'overdue', overdue: 600000, oldest_due: '2026-11-15' }), null);
     expect(overdue?.title).toBe('Sales on account are stopped: an invoice is overdue');
     expect(overdue?.body).toMatch(/^RWF 600,000 is past due, due 15 Nov 2026\./);
-    expect(overdue?.body).toContain('Their cards still work with cash, card or MoMo');
+    expect(overdue?.body).toContain('Their cards still work with cash, card, MoMo or cheque');
   });
 });
 

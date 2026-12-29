@@ -45,7 +45,7 @@ export function blockedMessage(
   creditLimit: number | null | undefined,
 ): { title: string; body: string } | null {
   if (!account?.blocked) return null;
-  const still = 'Their cards still work with cash, card or MoMo, and keep their discount.';
+  const still = 'Their cards still work with cash, card, MoMo or cheque, and keep their discount.';
   if (account.blocked === 'credit_limit') {
     const against = creditLimit !== null && creditLimit !== undefined ? ` against a limit of ${rwf(creditLimit)}` : '';
     return {

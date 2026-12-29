@@ -139,7 +139,7 @@ export function TankCard({
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="m-0 -mt-1.5 text-13 text-text-secondary">
-            No reading yet, so the level is unknown. The first shift reading or a stock count sets it.
+            No reading yet, so the level is unknown. A stock count or a restock sets it.
           </p>
           {canRecord && !restock ? (
             <Button icon={ClipboardCheck} onClick={onCount}>

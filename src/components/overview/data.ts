@@ -45,7 +45,8 @@ export interface ReconciliationSummary {
     /** What the pump sells; absent on reports from before dual pumps. */
     productTypes?: string[];
     unit: string;
-    reason: 'variance' | 'readings_missing' | null;
+    /** off_shift: a fuel's index moved more than 0.5 L between two shifts, with nobody on the pump. */
+    reason: 'variance' | 'readings_missing' | 'off_shift' | null;
     meteredQuantity: number | null;
     recordedQuantity: number;
     volumeDifference: number | null;
@@ -59,7 +60,7 @@ export interface ReconciliationSummary {
 export interface Dashboard {
   totals: { revenue: number; transactions: number; liters: number; kwh: number; avgTicket: number };
   deltas: { revenue: number | null; transactions: number | null; liters: number | null; kwh: number | null; avgTicket: number | null };
-  payments: Array<{ method: 'CASH' | 'MOMO' | 'CARD'; amount: number }>;
+  payments: Array<{ method: 'CASH' | 'MOMO' | 'CARD' | 'CHEQUE'; amount: number }>;
   series: Array<{ bucket: string; revenue: number; transactions: number }>;
   heatmap: Array<{ dow: number; hour: number; revenue: number; transactions: number }>;
   productMix: Array<{ productType: string; unit: string; revenue: number; quantity: number; transactions: number; share: number }>;
@@ -89,7 +90,7 @@ export interface RecentSale {
   unit: string;
   product_type: string;
   total_amount: number;
-  /** CASH, MOMO or CARD; ACCOUNT (a prepaid balance) and VOUCHER, with the rest in other_method; or INVOICE (on account, billed later). */
+  /** CASH, MOMO, CARD or CHEQUE; ACCOUNT (a prepaid balance) and VOUCHER, with the rest in other_method; or INVOICE (on account, billed later). */
   payment_method: string;
   other_amount?: number | null;
   other_method?: string | null;
