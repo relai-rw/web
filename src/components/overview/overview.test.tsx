@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { BarChart, compact, niceMax } from './BarChart';
 import { ago, delta, kigaliDayStart, reviewBanner } from './logic';
-import { OnShiftPanel, PumpsPanel, RecentSalesPanel, ReconciliationPanel, shortName } from './panels';
+import { OnShiftPanel, PaymentsPanel, PumpsPanel, RecentSalesPanel, ReconciliationPanel, shortName } from './panels';
 import type { LivePump, RecentSale, ReconciliationSummary } from './data';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -211,6 +211,24 @@ describe('panels', () => {
     render(<ReconciliationPanel summary={s} loading={false} />);
     expect(screen.getByText('Explained')).toBeTruthy();
     expect(screen.queryByText('−3.2 L')).toBeNull();
+  });
+});
+
+describe('PaymentsPanel', () => {
+  const base = [
+    { method: 'CASH' as const, amount: 60000 },
+    { method: 'MOMO' as const, amount: 0 },
+    { method: 'CARD' as const, amount: 0 },
+  ];
+
+  it('gives cheques a row in a period that took one, and none otherwise', () => {
+    const { unmount } = render(<PaymentsPanel payments={[...base, { method: 'CHEQUE', amount: 40000 }]} sales={3} loading={false} error={null} onRetry={vi.fn()} />);
+    const cheque = screen.getByText('Cheque').closest('li')!;
+    expect(cheque.textContent).toContain('40%');
+    unmount();
+    render(<PaymentsPanel payments={[...base, { method: 'CHEQUE', amount: 0 }]} sales={3} loading={false} error={null} onRetry={vi.fn()} />);
+    expect(screen.queryByText('Cheque')).toBeNull();
+    expect(screen.getByText('MoMo')).toBeTruthy();
   });
 });
 

@@ -7,11 +7,11 @@ import { Button, Panel, StatusChip, type StatusTone } from '@/components/ui';
 import { PanelError, PanelSkeleton, clock, num, rwf } from '@/components/overview/panels';
 import { cx } from '@/lib/cx';
 import { ProductTags } from '@/components/pumps/ProductTags';
-import { formatMeter, pointLabel, productName, pumpProducts } from '@/lib/product-types';
+import { formatIndex, formatLitres, formatMeter, pointLabel, productName, pumpProducts } from '@/lib/product-types';
 import { gapText } from '@/components/stock/data';
 import { ProductDot } from '@/components/stock/views';
 import { restockLine } from '@/components/shifts/tank';
-import type { Decision, PumpLine, PumpShifts, Report, ReportTank } from './types';
+import type { Decision, PumpLine, PumpLineMeter, PumpShifts, Report, ReportTank } from './types';
 
 const signed = (n: number, unit?: string) => {
   const body = unit ? formatMeter(Math.abs(n), unit) : num(Math.abs(n));
@@ -19,6 +19,41 @@ const signed = (n: number, unit?: string) => {
 };
 const meter = (n: number | null) =>
   n === null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** A gap in litres worked out from an index, signed: "−3.20 L", "+0.40 L", "0.00 L". */
+const signedLitres = (n: number) => (Math.abs(n) < 0.005 ? formatLitres(0) : `${n < 0 ? '−' : '+'}${formatLitres(Math.abs(n))}`);
+
+/** True on a day a fuel pump was read by index: litres then read to two decimals, as the index does. */
+export const readByIndex = (report: Pick<Report, 'pumpBreakdown'>): boolean => report.pumpBreakdown.some((l) => lineMeters(l).length > 0);
+/** "512.40 L" where the litres come from an index, "512.4 L" or "48.0 kWh" otherwise. */
+const quantityText = (n: number, unit: string, exact: boolean) => (exact && unit !== 'KWH' ? formatLitres(n) : formatMeter(n, unit));
+/** The same, signed as a gap. */
+const signedQuantity = (n: number, unit: string, exact: boolean) => (exact && unit !== 'KWH' ? signedLitres(n) : signed(n, unit));
+/** Beyond this many litres a fuel's gap, or what moved between shifts, puts its pump in review. */
+const INDEX_TOLERANCE_L = 0.5;
+
+/** The fuels of a pump line read by index that day; empty for a charger, a tank day or an older report. */
+export const lineMeters = (l: Pick<PumpLine, 'meters'>): PumpLineMeter[] => (Array.isArray(l.meters) ? l.meters : []);
+
+/**
+ * A fuel's gap signed as the Variance column is, recorded less metered, so
+ * negative means fuel went through the pump without a sale. The report gives
+ * it the other way round (metered − sold). Null while a closing index is missing.
+ */
+export function meterVariance(m: Pick<PumpLineMeter, 'metered' | 'sold' | 'difference'>): number | null {
+  if (m.metered !== null && m.metered !== undefined) return Math.round((Number(m.sold) - Number(m.metered)) * 100) / 100;
+  return m.difference === null || m.difference === undefined ? null : -m.difference;
+}
+
+/**
+ * "12.40 L moved between shifts": a shift opened at another index than the last
+ * one closed at, so that fuel went through the pump with no shift open. Null
+ * when nothing moved.
+ */
+export function movedText(m: Pick<PumpLineMeter, 'offShift'>): string | null {
+  const moved = Math.abs(Number(m.offShift) || 0);
+  return moved < 0.005 ? null : `${formatLitres(moved)} moved between shifts`;
+}
+
 const when = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', {
     weekday: 'short',
@@ -67,17 +102,24 @@ export function PumpTable({
   onSelect: (pumpId: string) => void;
 }) {
   const lines = report.pumpBreakdown;
+  // The station's litres in two decimals on a day read by index, so the total agrees with its rows.
+  const exact = readByIndex(report);
   const liters = lines.filter((l) => l.unit === 'L');
   const kwh = lines.filter((l) => l.unit === 'KWH');
   const sum = (ls: PumpLine[], f: (l: PumpLine) => number | null) => ls.reduce((s, l) => s + (f(l) ?? 0), 0);
   // One line per unit, so the total row does not widen its columns.
   const both = (f: (l: PumpLine) => number | null) => (
     <span className="flex flex-col items-end gap-0.5">
-      {liters.length ? <span>{formatMeter(sum(liters, f), 'L')}</span> : null}
+      {liters.length ? <span>{quantityText(sum(liters, f), 'L', exact)}</span> : null}
       {kwh.length ? <span>{formatMeter(sum(kwh, f), 'KWH')}</span> : null}
     </span>
   );
-  const reviewNote = (l: PumpLine) => (l.reviewReason === 'readings_missing' ? 'A closing reading is missing' : null);
+  const reviewNote = (l: PumpLine) =>
+    l.reviewReason === 'readings_missing'
+      ? 'A closing reading is missing'
+      : l.reviewReason === 'off_shift'
+        ? 'A fuel’s index moved between two shifts, with nobody on the pump'
+        : null;
 
   return (
     <Panel title="By pump" meta="Discrepancies first · readings from the shift open and close" padded={false}>
@@ -104,59 +146,133 @@ export function PumpTable({
               const isSelected = selected === l.pumpId;
               const cell = cx(cellBase, review && 'bg-danger-tint');
               const tone = review && l.reviewReason === 'variance' ? 'text-danger' : 'text-text';
+              // A pump read by index: one fuel reads on the pump's own row, two each get a row under it.
+              const fuels = lineMeters(l);
+              const only = fuels.length === 1 ? fuels[0] : null;
+              const onlyMoved = only ? movedText(only) : null;
               return (
-                <tr key={l.pumpId} onClick={() => onSelect(l.pumpId)} className="cursor-pointer">
-                  <th
-                    scope="row"
-                    className={cx(cell, 'text-left', isSelected && 'shadow-[inset_3px_0_0_var(--primary)]')}
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelect(l.pumpId);
-                      }}
-                      aria-pressed={isSelected}
-                      className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left"
+                <Fragment key={l.pumpId}>
+                  <tr onClick={() => onSelect(l.pumpId)} className="cursor-pointer">
+                    <th
+                      scope="row"
+                      className={cx(cell, 'text-left', isSelected && 'shadow-[inset_3px_0_0_var(--primary)]')}
                     >
-                      <span className="text-14 font-semibold whitespace-nowrap text-text">
-                        {pointLabel(l.pumpNumber, l.productType, l)}
-                      </span>
-                      <ProductTags types={pumpProducts(l)} />
-                    </button>
-                  </th>
-                  <td className={cx(cell, right, 'font-mono text-13 text-text-secondary')}>
-                    {meter(l.openingReading)}
-                  </td>
-                  <td className={cx(cell, right, 'font-mono text-13 text-text-secondary')}>
-                    {meter(l.closingReading)}
-                  </td>
-                  <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
-                    {l.meteredQuantity === null
-                      ? l.measuredBy === 'tank'
-                        ? 'Read per tank'
-                        : '—'
-                      : formatMeter(l.meteredQuantity, l.unit)}
-                  </td>
-                  <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
-                    {formatMeter(l.quantity, l.unit)}
-                  </td>
-                  <td className={cx(cell, right, 'font-mono text-13 font-semibold whitespace-nowrap', tone)}>
-                    {l.volumeDifference === null ? '—' : signed(l.volumeDifference, l.unit)}
-                  </td>
-                  <td className={cx(cell, right, 'font-mono text-13 text-text')}>{num(l.expectedRevenue)}</td>
-                  <td className={cx(cell, right, 'font-mono text-13 font-semibold', tone)}>{signed(l.difference)}</td>
-                  <td className={cell} title={reviewNote(l) ?? undefined}>
-                    <span className="flex flex-col items-start gap-1">
-                      <StatusChip tone={OUTCOME[l.outcome].tone}>{OUTCOME[l.outcome].label}</StatusChip>
-                      {l.resolution ? (
-                        <span className="text-12 whitespace-nowrap text-text-secondary">
-                          {l.resolution.decision === 'explained' ? 'Explained' : 'Flagged'}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelect(l.pumpId);
+                        }}
+                        aria-pressed={isSelected}
+                        className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left"
+                      >
+                        <span className="text-14 font-semibold whitespace-nowrap text-text">
+                          {pointLabel(l.pumpNumber, l.productType, l)}
+                        </span>
+                        <ProductTags types={pumpProducts(l)} />
+                      </button>
+                      {onlyMoved ? (
+                        <span
+                          className={cx(
+                            'mt-1 block text-12 font-normal whitespace-nowrap',
+                            Math.abs(only!.offShift) > INDEX_TOLERANCE_L ? 'text-danger' : 'text-text-secondary',
+                          )}
+                        >
+                          {onlyMoved}
                         </span>
                       ) : null}
-                    </span>
-                  </td>
-                </tr>
+                    </th>
+                    <td className={cx(cell, right, 'font-mono text-13 text-text-secondary')}>
+                      {only ? (only.opening === null ? '—' : formatIndex(only.opening)) : fuels.length ? '' : meter(l.openingReading)}
+                    </td>
+                    <td className={cx(cell, right, 'font-mono text-13 text-text-secondary')}>
+                      {only ? (only.closing === null ? '—' : formatIndex(only.closing)) : fuels.length ? '' : meter(l.closingReading)}
+                    </td>
+                    <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
+                      {l.meteredQuantity === null
+                        ? l.measuredBy === 'tank'
+                          ? 'Read per tank'
+                          : '—'
+                        : fuels.length
+                          ? formatLitres(l.meteredQuantity)
+                          : formatMeter(l.meteredQuantity, l.unit)}
+                    </td>
+                    <td className={cx(cell, right, 'font-mono text-13 whitespace-nowrap text-text')}>
+                      {fuels.length ? formatLitres(l.quantity) : formatMeter(l.quantity, l.unit)}
+                    </td>
+                    <td className={cx(cell, right, 'font-mono text-13 font-semibold whitespace-nowrap', tone)}>
+                      {l.volumeDifference === null
+                        ? '—'
+                        : fuels.length
+                          ? signedLitres(l.volumeDifference)
+                          : signed(l.volumeDifference, l.unit)}
+                    </td>
+                    <td className={cx(cell, right, 'font-mono text-13 text-text')}>{num(l.expectedRevenue)}</td>
+                    <td className={cx(cell, right, 'font-mono text-13 font-semibold', tone)}>{signed(l.difference)}</td>
+                    <td className={cell} title={reviewNote(l) ?? undefined}>
+                      <span className="flex flex-col items-start gap-1">
+                        <StatusChip tone={OUTCOME[l.outcome].tone}>{OUTCOME[l.outcome].label}</StatusChip>
+                        {review && l.reviewReason === 'off_shift' ? (
+                          <span className="text-12 whitespace-nowrap text-danger">Index moved between shifts</span>
+                        ) : null}
+                        {l.resolution ? (
+                          <span className="text-12 whitespace-nowrap text-text-secondary">
+                            {l.resolution.decision === 'explained' ? 'Explained' : 'Flagged'}
+                          </span>
+                        ) : null}
+                      </span>
+                    </td>
+                  </tr>
+                  {fuels.length > 1
+                    ? fuels.map((m) => {
+                        const moved = movedText(m);
+                        const gap = meterVariance(m);
+                        const gapOff = gap !== null && Math.abs(gap) > INDEX_TOLERANCE_L;
+                        const movedOff = Math.abs(m.offShift) > INDEX_TOLERANCE_L;
+                        // Under its pump's row with no line between, so the pump and its fuels read as one.
+                        const sub = cx('px-3 pt-0 pb-3 first:pl-5 last:pr-5', review && 'bg-danger-tint');
+                        return (
+                          <tr key={`${l.pumpId}:${m.product}`} onClick={() => onSelect(l.pumpId)} className="cursor-pointer">
+                            <th scope="row" className={cx(sub, 'text-left font-normal')}>
+                              <span className="flex items-center gap-2 pl-4 text-13 whitespace-nowrap text-text-secondary">
+                                <ProductDot product={m.product} />
+                                {productName(m.product)}
+                                <span className="sr-only">{` on ${pointLabel(l.pumpNumber, l.productType, l)}`}</span>
+                              </span>
+                            </th>
+                            <td className={cx(sub, right, 'font-mono text-13 text-text-secondary')}>
+                              {m.opening === null ? '—' : formatIndex(m.opening)}
+                            </td>
+                            <td className={cx(sub, right, 'font-mono text-13 text-text-secondary')}>
+                              {m.closing === null ? '—' : formatIndex(m.closing)}
+                            </td>
+                            <td className={cx(sub, right, 'font-mono text-13 whitespace-nowrap text-text-secondary')}>
+                              {m.metered === null ? '—' : formatLitres(m.metered)}
+                            </td>
+                            <td className={cx(sub, right, 'font-mono text-13 whitespace-nowrap text-text-secondary')}>
+                              {formatLitres(m.sold)}
+                            </td>
+                            <td
+                              className={cx(
+                                sub,
+                                right,
+                                'font-mono text-13 whitespace-nowrap',
+                                gapOff ? 'font-semibold text-danger' : 'text-text-secondary',
+                              )}
+                            >
+                              {gap === null ? '—' : signedLitres(gap)}
+                            </td>
+                            <td
+                              colSpan={3}
+                              className={cx(sub, 'text-12 whitespace-nowrap', movedOff ? 'text-danger' : 'text-text-secondary')}
+                            >
+                              {moved}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    : null}
+                </Fragment>
               );
             })}
           </tbody>
@@ -200,7 +316,7 @@ export function PumpTable({
                 )}
               >
                 {[
-                  liters.length ? signed(report.volumeDifference.liters, 'L') : null,
+                  liters.length ? signedQuantity(report.volumeDifference.liters, 'L', exact) : null,
                   kwh.length && report.volumeDifference.kwh ? signed(report.volumeDifference.kwh, 'KWH') : null,
                 ]
                   .filter(Boolean)
@@ -225,6 +341,14 @@ export function PumpTable({
           </tfoot>
         </table>
       </div>
+      {lines.some((l) => lineMeters(l).length) ? (
+        <p className="m-0 border-t border-border px-5 py-3 text-13 text-text-secondary">
+          Fuel pumps are read by index, the pump&apos;s running total of litres for each fuel. Opening and Closing are
+          the index when the day&apos;s first shift started and its last one ended, Metered is the litres between
+          them, and Recorded is the litres sold in the app. Litres moved between shifts went through the pump with no
+          shift open: a shift started at a different index from where the last one ended.
+        </p>
+      ) : null}
     </Panel>
   );
 }
@@ -335,6 +459,7 @@ export function TankTable({ tanks }: { tanks: ReportTank[] }) {
 
 export function AttendantTable({ report }: { report: Report }) {
   const rows = report.attendantBreakdown;
+  const exact = readByIndex(report);
   return (
     <Panel title="By attendant" meta="Sales recorded by each attendant that day" padded={false}>
       {rows.length === 0 ? (
@@ -361,7 +486,7 @@ export function AttendantTable({ report }: { report: Report }) {
                     {a.attendantName}
                   </th>
                   <td className={cx(cellBase, right, 'font-mono text-13 text-text')}>{num(a.transactionCount)}</td>
-                  <td className={cx(cellBase, right, 'font-mono text-13 text-text')}>{formatMeter(a.liters, 'L')}</td>
+                  <td className={cx(cellBase, right, 'font-mono text-13 text-text')}>{quantityText(a.liters, 'L', exact)}</td>
                   <td className={cx(cellBase, right, 'font-mono text-13 text-text')}>{formatMeter(a.kwh, 'KWH')}</td>
                   <td className={cx(cellBase, right, 'font-mono text-13 font-semibold text-text')}>{num(a.revenue)}</td>
                 </tr>
@@ -378,6 +503,7 @@ const PAY: Record<string, string> = {
   CASH: 'Cash',
   MOMO: 'MoMo',
   CARD: 'Bank card',
+  CHEQUE: 'Cheque',
   ACCOUNT: 'Prepaid balance',
   VOUCHER: 'Prepaid voucher',
   INVOICE: 'On account',
@@ -386,6 +512,7 @@ const PAY_DOT: Record<string, string> = {
   CASH: 'bg-pay-cash',
   MOMO: 'bg-pay-momo',
   CARD: 'bg-pay-card',
+  CHEQUE: 'bg-chart-4',
   ACCOUNT: 'bg-pay-account',
   VOUCHER: 'bg-pay-voucher',
   INVOICE: 'bg-chart-6',
@@ -394,6 +521,7 @@ const TILL: Record<string, string> = {
   CASH: 'Yes',
   MOMO: 'MoMo wallet',
   CARD: 'Card terminal',
+  CHEQUE: 'Cheque to bank',
   ACCOUNT: 'No · paid earlier',
   VOUCHER: 'No · paid earlier',
   INVOICE: 'No · invoiced later',
@@ -529,10 +657,14 @@ export function ShiftPanel({
 }) {
   const label = pointLabel(line.pumpNumber, line.productType, line);
   const gap = line.volumeDifference;
+  // A pump read by index: litres in two decimals, as on its row in the table above.
+  const exact = lineMeters(line).length > 0;
   const meta =
     line.reviewReason === 'variance' && gap !== null && gap < 0
-      ? `Where the ${formatMeter(Math.abs(gap), line.unit)} went missing`
-      : 'Metered against recorded, shift by shift';
+      ? `Where the ${quantityText(Math.abs(gap), line.unit, exact)} went missing`
+      : line.reviewReason === 'off_shift'
+        ? 'The index moved between shifts, with nobody on the pump'
+        : 'Metered against recorded, shift by shift';
   return (
     <Panel title={`${label} by shift`} meta={meta} padded={false}>
       {error && !data ? (
@@ -564,7 +696,7 @@ export function ShiftPanel({
             <tbody>
               {data.shifts.map((s) => {
                 const off = s.volumeDifference !== null && Math.abs(s.volumeDifference) > 0.5;
-                return (
+                const row = (
                   <tr key={s.shiftId ?? 'none'}>
                     <th scope="row" className={cx(shiftCell, 'text-left')}>
                       <span className="flex items-center gap-3">
@@ -595,10 +727,10 @@ export function ShiftPanel({
                         ? line.measuredBy === 'tank'
                           ? 'Read per tank'
                           : 'No reading'
-                        : formatMeter(s.meteredQuantity, data.unit)}
+                        : quantityText(s.meteredQuantity, data.unit, exact)}
                     </td>
                     <td className={cx(shiftCell, right, 'font-mono text-13 text-text')}>
-                      {formatMeter(s.recordedQuantity, data.unit)}
+                      {quantityText(s.recordedQuantity, data.unit, exact)}
                     </td>
                     <td
                       className={cx(
@@ -608,9 +740,39 @@ export function ShiftPanel({
                         off ? 'text-danger' : s.volumeDifference === null ? 'text-text' : 'text-success',
                       )}
                     >
-                      {s.volumeDifference === null ? '—' : signed(s.volumeDifference, data.unit)}
+                      {s.volumeDifference === null ? '—' : signedQuantity(s.volumeDifference, data.unit, exact)}
                     </td>
                   </tr>
+                );
+                // Each fuel's own index on the shift, when the report gives it: one fuel short and the other over do not cancel out.
+                const fuels = lineMeters(s);
+                if (fuels.length < 2) return row;
+                return (
+                  <Fragment key={s.shiftId ?? 'none'}>
+                    {row}
+                    {fuels.map((m) => {
+                      const fuelGap = meterVariance(m);
+                      const moved = movedText(m);
+                      const fuelOff = fuelGap !== null && Math.abs(fuelGap) > INDEX_TOLERANCE_L;
+                      const sub = 'px-3 pt-0 pb-2.5 first:pl-0 last:pr-0 font-mono text-13 whitespace-nowrap';
+                      return (
+                        <tr key={`${s.shiftId ?? 'none'}:${m.product}`}>
+                          <th scope="row" className={cx(sub, 'text-left font-sans font-normal text-text-secondary')}>
+                            <span className="flex items-center gap-2 pl-11">
+                              <ProductDot product={m.product} />
+                              {productName(m.product)}
+                              {moved ? <span className="text-12 text-text-muted">{` · ${moved}`}</span> : null}
+                            </span>
+                          </th>
+                          <td className={cx(sub, right, 'text-text-secondary')}>{m.metered === null ? 'No reading' : formatLitres(m.metered)}</td>
+                          <td className={cx(sub, right, 'text-text-secondary')}>{formatLitres(m.sold)}</td>
+                          <td className={cx(sub, right, fuelOff ? 'font-semibold text-danger' : 'text-text-secondary')}>
+                            {fuelGap === null ? '—' : signedLitres(fuelGap)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -735,7 +897,7 @@ export function ResolvePanel({
                   onChange={setShiftId}
                   options={flaggable.map((s) => ({
                     value: s.shiftId!,
-                    label: `Flag to ${s.attendant!.name ?? 'attendant'} · ${s.startedAt ? clock(s.startedAt) : ''}${s.volumeDifference ? ` · ${signed(s.volumeDifference, shifts!.unit)}` : ''}`,
+                    label: `Flag to ${s.attendant!.name ?? 'attendant'} · ${s.startedAt ? clock(s.startedAt) : ''}${s.volumeDifference ? ` · ${signedQuantity(s.volumeDifference, shifts!.unit, lineMeters(line).length > 0)}` : ''}`,
                   }))}
                 />
               ) : null}

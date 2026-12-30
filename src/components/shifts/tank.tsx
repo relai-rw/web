@@ -7,10 +7,40 @@ import { formatMeter } from '@/lib/product-types';
 import { ProductDot } from '@/components/stock/views';
 import { gapText, noteGapText, stockName } from '@/components/stock/data';
 import type { ShiftTank, ShiftTankRestock, ShiftTankSummary } from '@/types';
+import type { ShiftMeterSummary } from './meters';
 
-/** GET /shifts/:id/summary, the part about tanks. */
+/** What the dashboard reads of GET /shifts/:id/summary: its tanks and its pump indexes. */
+export type ShiftSummary = ShiftTankSummary & ShiftMeterSummary;
+
+/** GET /shifts/:id/summary, the parts about tanks and pump indexes. */
 export const getShiftTanks = (shiftId: string) =>
-  api.get(`/shifts/${shiftId}/summary`).then((r) => r.data as ShiftTankSummary);
+  api.get(`/shifts/${shiftId}/summary`).then((r) => r.data as ShiftSummary);
+
+/**
+ * Each shift's summary, by id: null when it could not be loaded; absent while
+ * loading. One request per shift, shared by the tank and index blocks.
+ */
+export function useShiftSummaries(shiftIds: readonly string[]): Record<string, ShiftSummary | null> {
+  const key = [...new Set(shiftIds)].sort().join('|');
+  const [state, setState] = useState<{ key: string; rows: Record<string, ShiftSummary | null> }>({ key: '', rows: {} });
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    const ids = key.split('|');
+    const read = (id: string) => getShiftTanks(id).then((s) => s ?? null, () => null);
+    void Promise.all(ids.map(read)).then((rows) => {
+      if (live) setState({ key, rows: Object.fromEntries(ids.map((id, i) => [id, rows[i]])) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return state.key === key ? state.rows : {};
+}
+
+/** A summary's tank block: its fuels when the shift was read per fuel, else null. */
+export const summaryTanks = (s: ShiftTankSummary | null | undefined): ShiftTank[] | null =>
+  Array.isArray(s?.tank) && s.tank.length ? s.tank : null;
 
 /**
  * The tank block of each shift, by id: its fuels when the shift was read per
@@ -18,28 +48,8 @@ export const getShiftTanks = (shiftId: string) =>
  * summary could not be loaded; absent while loading.
  */
 export function useShiftTanks(shiftIds: readonly string[]): Record<string, ShiftTank[] | null> {
-  const key = [...new Set(shiftIds)].sort().join('|');
-  const [state, setState] = useState<{ key: string; tanks: Record<string, ShiftTank[] | null> }>({ key: '', tanks: {} });
-  useEffect(() => {
-    if (!key) return;
-    let live = true;
-    const ids = key.split('|');
-    const read = async (id: string) => {
-      try {
-        const rows = (await getShiftTanks(id))?.tank;
-        return Array.isArray(rows) && rows.length ? rows : null;
-      } catch {
-        return null;
-      }
-    };
-    void Promise.all(ids.map(read)).then((rows) => {
-      if (live) setState({ key, tanks: Object.fromEntries(ids.map((id, i) => [id, rows[i]])) });
-    });
-    return () => {
-      live = false;
-    };
-  }, [key]);
-  return state.key === key ? state.tanks : {};
+  const summaries = useShiftSummaries(shiftIds);
+  return Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, summaryTanks(s)]));
 }
 
 const closingText = (t: ShiftTank) =>

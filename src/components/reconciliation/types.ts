@@ -12,6 +12,26 @@ export interface Decision {
   decidedAt: string;
 }
 
+/**
+ * One fuel of a pump read by index over the report day. The index is the pump's
+ * running total of litres for that fuel, read when each shift starts and ends.
+ */
+export interface PumpLineMeter {
+  /** GASOLINE or DIESEL. */
+  product: string;
+  /** The index when the day's first shift on it opened, and when its last one closed. */
+  opening: number | null;
+  closing: number | null;
+  /** Litres by index: what went through the pump during shifts. Null while a closing index is missing. */
+  metered: number | null;
+  /** Litres sold in the app. */
+  sold: number;
+  /** metered − sold: the other way round from the line's volumeDifference (recorded − metered). Shown with `meterVariance`. */
+  difference: number | null;
+  /** Litres the index moved between shifts that day: a shift opened at another index than the last one closed at. */
+  offShift: number;
+}
+
 export interface PumpLine {
   pumpId: string;
   pumpNumber: number;
@@ -28,7 +48,8 @@ export interface PumpLine {
   recordedRevenue: number;
   difference: number;
   outcome: 'review' | 'matched' | 'offline';
-  reviewReason: 'variance' | 'readings_missing' | null;
+  /** off_shift: a fuel's index moved more than 0.5 L between two shifts, with nobody on the pump (see meters[].offShift). */
+  reviewReason: 'variance' | 'readings_missing' | 'off_shift' | null;
   openingReading: number | null;
   closingReading: number | null;
   meteredQuantity: number | null;
@@ -42,6 +63,12 @@ export interface PumpLine {
    * Absent on older reports: meter.
    */
   measuredBy?: 'meter' | 'tank';
+  /**
+   * Its fuels one by one, on a day the pump was read by index: the line's own
+   * quantities then cover the fuels together. Absent or empty for a charger,
+   * a day read by tank, and reports from before indexes.
+   */
+  meters?: PumpLineMeter[];
 }
 
 /** One fuel's tank over the report day, on a day the station read its fuel by tank. */
@@ -124,6 +151,8 @@ export interface PumpShifts {
     recordedRevenue: number;
     volumeDifference: number | null;
     readingsComplete: boolean;
+    /** Each fuel's index on this shift, for a pump read by index, when the API sends it. Absent otherwise. */
+    meters?: PumpLineMeter[];
   }>;
 }
 

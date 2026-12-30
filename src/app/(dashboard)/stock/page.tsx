@@ -227,7 +227,7 @@ export default function StockPage() {
         </Link>{' '}
         page. A stock count corrects the level.
         {tanks?.length
-          ? ' Pumps of one fuel share its tank and show the same litres left; each shift reading is a count of the tank.'
+          ? ' Pumps of one fuel share its tank and show the same litres left. Shifts read each pump’s index for each fuel; the tank is read at a restock and in a stock count.'
           : ''}
       </p>
 

@@ -16,6 +16,10 @@ import {
   ShiftPanel,
   TankTable,
   expectedNote,
+  lineMeters,
+  meterVariance,
+  movedText,
+  readByIndex,
 } from '@/components/reconciliation/views';
 import { ChargingSection } from '@/components/reconciliation/charging';
 import {
@@ -29,7 +33,7 @@ import {
   type Report,
 } from '@/components/reconciliation/types';
 import { cx } from '@/lib/cx';
-import { formatMeter, pointLabel, productSetName, pumpProducts } from '@/lib/product-types';
+import { formatLitres, formatMeter, pointLabel, productName, productSetName, pumpProducts } from '@/lib/product-types';
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
 import { fullDate } from '@/lib/dates';
@@ -152,20 +156,40 @@ function ReconciliationView() {
     });
   };
 
-  const exportRows = (report?.pumpBreakdown ?? []).map((l) => ({
-    pump: `${pointLabel(l.pumpNumber, l.productType, l)} · ${productSetName(pumpProducts(l))}`,
-    opening: l.openingReading ?? '',
-    closing: l.closingReading ?? '',
-    metered: l.meteredQuantity === null ? '' : formatMeter(l.meteredQuantity, l.unit),
-    recorded: formatMeter(l.quantity, l.unit),
-    variance: l.volumeDifference === null ? '' : formatMeter(l.volumeDifference, l.unit),
-    expected: l.expectedRevenue,
-    difference: l.difference,
-    status: l.outcome === 'review' ? 'Review' : l.outcome === 'matched' ? 'Matched' : 'Offline',
-    decision: l.resolution
-      ? `${l.resolution.decision === 'explained' ? 'Explained' : 'Flagged'}: ${l.resolution.note} (${l.resolution.decidedBy.name ?? ''})`
-      : '',
-  }));
+  const exportRows = (report?.pumpBreakdown ?? []).flatMap((l) => {
+    const name = pointLabel(l.pumpNumber, l.productType, l);
+    const fuels = lineMeters(l);
+    return [
+      {
+        pump: `${name} · ${productSetName(pumpProducts(l))}`,
+        // A pump read by index has an index per fuel, on the rows after its own.
+        opening: fuels.length ? '' : (l.openingReading ?? ''),
+        closing: fuels.length ? '' : (l.closingReading ?? ''),
+        metered: l.meteredQuantity === null ? '' : fuels.length ? formatLitres(l.meteredQuantity) : formatMeter(l.meteredQuantity, l.unit),
+        recorded: fuels.length ? formatLitres(l.quantity) : formatMeter(l.quantity, l.unit),
+        variance: l.volumeDifference === null ? '' : fuels.length ? formatLitres(l.volumeDifference) : formatMeter(l.volumeDifference, l.unit),
+        expected: l.expectedRevenue,
+        difference: l.difference,
+        status: l.outcome === 'review' ? 'Review' : l.outcome === 'matched' ? 'Matched' : 'Offline',
+        decision: l.resolution
+          ? `${l.resolution.decision === 'explained' ? 'Explained' : 'Flagged'}: ${l.resolution.note} (${l.resolution.decidedBy.name ?? ''})`
+          : '',
+      },
+      ...fuels.map((m) => ({ m, gap: meterVariance(m) })).map(({ m, gap }) => ({
+        pump: `${name} · ${productName(m.product)} index`,
+        // Numbers, not text, so a spreadsheet can add and compare them.
+        opening: m.opening ?? '',
+        closing: m.closing ?? '',
+        metered: m.metered === null ? '' : formatLitres(m.metered),
+        recorded: formatLitres(m.sold),
+        variance: gap === null ? '' : formatLitres(gap),
+        expected: '',
+        difference: '',
+        status: movedText(m) ?? '',
+        decision: '',
+      })),
+    ];
+  });
 
   if (!stationId) {
     return (
@@ -313,7 +337,8 @@ function ReconciliationView() {
               <KpiTile
                 label="Meter variance"
                 icon={Fuel}
-                value={`${report.volumeDifference.liters < 0 ? '−' : report.volumeDifference.liters > 0 ? '+' : ''}${Math.abs(report.volumeDifference.liters).toFixed(1)}`}
+                // Two decimals on a day read by index, so the tile agrees with the pump rows under it.
+                value={`${report.volumeDifference.liters < 0 ? '−' : report.volumeDifference.liters > 0 ? '+' : ''}${Math.abs(report.volumeDifference.liters).toFixed(readByIndex(report) ? 2 : 1)}`}
                 suffix="L"
                 delta={{
                   text: `Tolerance ±${report.tolerance} L per pump${report.volumeDifference.kwh ? ` · ${formatMeter(report.volumeDifference.kwh, 'KWH')}` : ''}`,

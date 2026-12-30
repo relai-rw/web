@@ -7,10 +7,10 @@ import { CirclePause, MessageSquareWarning, PlugZap, Plus } from 'lucide-react';
 import { Banner, Button, PageHeader, Panel, Toggle } from '@/components/ui';
 import { PanelError } from '@/components/overview/panels';
 import { usePolled } from '@/components/overview/data';
-import { getPoints, type Point } from '@/components/pumps/data';
+import { getMeters, getPoints, type Point } from '@/components/pumps/data';
 import { getCurrent } from '@/components/prices/data';
 import { getIssues, openText } from '@/components/issues/data';
-import { pumpProducts } from '@/lib/product-types';
+import { pointLabel, pumpProducts } from '@/lib/product-types';
 import { IDLE_POLL_MS, SAFETY_POLL_MS, byName, getChargePoints, groupConnectors, type ChargerGroup } from '@/components/chargers/data';
 import { useDismissed } from '@/lib/dismissed';
 import { useLive } from '@/lib/live';
@@ -23,7 +23,9 @@ import {
   MaintenanceLogDrawer,
   PointCard,
   PumpReportDrawer,
+  SetIndexModal,
   StartMaintenanceModal,
+  pumpMeters,
 } from '@/components/pumps/views';
 import { useAuthStore } from '@/store/auth-store';
 import { useStationStore } from '@/store/station-store';
@@ -51,6 +53,10 @@ export default function PumpsPage() {
   const tank = usePolled(stationId, () => getTank(stationId!), stockLive.on ? SAFETY_POLL_MS : 15_000, stockLive.nudge);
   const tanks = tank.data?.station_id === stationId ? tank.data.products : null;
   const restocks = (tanks ?? []).filter((t) => t.restock);
+  // Each fuel pump's index per fuel: where its last shift closed, or what a manager set. It moves when a
+  // shift starts or ends, so a slow poll is enough; an API from before indexes has none and the cards show none.
+  const meter = usePolled(stationId, () => getMeters(stationId!).then((rows) => ({ stationId, rows })), 60_000);
+  const meters = meter.data?.stationId === stationId && Array.isArray(meter.data.rows) ? meter.data.rows : null;
   // What attendants reported and nobody has resolved, so a broken pump is seen here too.
   const issues = usePolled(stationId, () => getIssues(stationId!, 'active', 50), 60_000);
   const reported = (issues.data?.data ?? []).filter((i) => i.stationId === stationId);
@@ -65,6 +71,7 @@ export default function PumpsPage() {
   const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState<Point | null>(null);
   const [ending, setEnding] = useState<Point | null>(null);
+  const [indexing, setIndexing] = useState<Point | null>(null);
   const [report, setReport] = useState<Point | null>(null);
   const [log, setLog] = useState(false);
   const [addingCharger, setAddingCharger] = useState(false);
@@ -255,6 +262,8 @@ export default function PumpsPage() {
                 now={now}
                 prices={prices}
                 tanks={tanks}
+                meters={meters}
+                onSetIndex={() => setIndexing(c.point)}
                 canManage={canManage}
                 onReport={() => setReport(c.point)}
                 onStart={() => setStarting(c.point)}
@@ -291,6 +300,9 @@ export default function PumpsPage() {
         {tanks
           ? 'Tank is the litres left in the station’s tank for that fuel, shared by all its pumps: it goes down with each sale. Totaliser is the last meter reading entered for a charger.'
           : 'Totaliser is the last meter reading an attendant entered.'}
+        {meters
+          ? ' Index is the pump’s running total of litres for each fuel. Attendants read it when a shift starts and ends, and the next shift opens from it.'
+          : ''}
       </p>
 
       <AddPointModal
@@ -309,6 +321,20 @@ export default function PumpsPage() {
       />
       <StartMaintenanceModal point={starting} onClose={() => setStarting(null)} onDone={done} />
       <EndMaintenanceModal point={ending} onClose={() => setEnding(null)} onDone={done} />
+      {indexing ? (
+        <SetIndexModal
+          key={indexing.id}
+          point={indexing}
+          meters={pumpMeters(indexing, meters) ?? []}
+          onClose={() => setIndexing(null)}
+          onDone={() => {
+            const label = pointLabel(indexing.pump_number, indexing.product_type, indexing);
+            setIndexing(null);
+            setNotice(`The index of ${label} is set. The next shift opens from it.`);
+            meter.reload();
+          }}
+        />
+      ) : null}
       <MaintenanceLogDrawer stationId={stationId} open={log} onClose={() => setLog(false)} />
       <PumpReportDrawer point={report} onClose={() => setReport(null)} />
       {addingCharger ? (
